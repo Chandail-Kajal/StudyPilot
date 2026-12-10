@@ -22,9 +22,20 @@ for directory in ("videos", "audio", "uploads"):
     os.makedirs(os.path.join(static_dir, directory), exist_ok=True)
 
 app.mount("/static", StaticFiles(directory=static_dir), name="static")
+frontend_origins = [
+    origin.strip().rstrip("/")
+    for origin in os.getenv(
+        "FRONTEND_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000"
+    ).split(",")
+    if origin.strip()
+]
+frontend_origins = [
+    origin if origin.startswith(("http://", "https://")) else f"https://{origin}"
+    for origin in frontend_origins
+]
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=frontend_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

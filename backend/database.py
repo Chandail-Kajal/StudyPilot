@@ -13,6 +13,44 @@ load_dotenv(os.path.join(os.path.dirname(__file__), ".env"))
 
 DB_PATH = os.path.join(os.path.dirname(__file__), "studypilot.db")
 
+
+def _mysql_connection_kwargs():
+    is_production = os.getenv("APP_ENV", "").lower() == "production"
+    required_settings = ("MYSQL_HOST", "MYSQL_USER", "MYSQL_PASSWORD", "MYSQL_DB")
+    missing_settings = [
+        setting for setting in required_settings if not os.getenv(setting)
+    ]
+    if is_production and missing_settings:
+        raise RuntimeError(
+            "Missing required production database settings: "
+            + ", ".join(missing_settings)
+        )
+
+    kwargs = {
+        "host": os.getenv("MYSQL_HOST", "localhost"),
+        "port": int(os.getenv("MYSQL_PORT", "3306")),
+        "user": os.getenv("MYSQL_USER", "root"),
+        "password": os.getenv("MYSQL_PASSWORD", "root"),
+        "database": os.getenv("MYSQL_DB", "studypilot_db"),
+    }
+
+    ssl_enabled = os.getenv("MYSQL_SSL", "").lower() in {"1", "true", "yes"}
+    if is_production and not ssl_enabled:
+        raise RuntimeError("MYSQL_SSL must be enabled for production MySQL connections.")
+
+    if ssl_enabled:
+        ca_path = os.getenv("MYSQL_SSL_CA")
+        if not ca_path:
+            raise RuntimeError("MYSQL_SSL_CA is required when MYSQL_SSL is enabled.")
+        kwargs.update(
+            ssl_ca=ca_path,
+            ssl_verify_cert=True,
+            ssl_verify_identity=True,
+        )
+
+    return kwargs
+
+
 class MySQLRow(dict):
     """Row adapter that allows dictionary key access, integer index access, and dict methods."""
     def __getitem__(self, key):
@@ -154,69 +192,45 @@ class MySQLConnectionWrapper:
         self._conn.close()
 
 def get_db():
-    db_type = os.getenv("DB_TYPE", "mysql").lower()
+    db_type = os.getenv("DB_TYPE", "sqlite").lower()
     if db_type == "mysql":
-        try:
-            import pymysql
-            import pymysql.cursors
-            host = os.getenv("MYSQL_HOST", "localhost")
-            port = int(os.getenv("MYSQL_PORT", 3306))
-            user = os.getenv("MYSQL_USER", "root")
-            password = os.getenv("MYSQL_PASSWORD", "root")
-            database = os.getenv("MYSQL_DB", "studypilot_db")
+        import pymysql
+        import pymysql.cursors
 
-            raw_conn = pymysql.connect(
-                host=host,
-                port=port,
-                user=user,
-                password=password,
-                database=database,
-                cursorclass=pymysql.cursors.DictCursor,
-                autocommit=True
-            )
-            return MySQLConnectionWrapper(raw_conn)
-        except Exception as e:
-            print(f"[Database Notice] MySQL connection failed ({e}). Falling back to SQLite.")
+        raw_conn = pymysql.connect(
+            **_mysql_connection_kwargs(),
+            cursorclass=pymysql.cursors.DictCursor,
+            autocommit=True
+        )
+        return MySQLConnectionWrapper(raw_conn)
 
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
-    # Enforce foreign key constraints in SQLite
-    conn.execute("PRAGMA foreign_keys = ON;")
-    return conn
+    if db_type == "sqlite":
+        conn = sqlite3.connect(DB_PATH)
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA foreign_keys = ON;")
+        return conn
+
+    raise ValueError(f"Unsupported DB_TYPE: {db_type}")
 
 def init_db():
-    db_type = os.getenv("DB_TYPE", "mysql").lower()
+    db_type = os.getenv("DB_TYPE", "sqlite").lower()
     if db_type == "mysql":
+        conn = get_db()
         try:
-            import pymysql
-            host = os.getenv("MYSQL_HOST", "localhost")
-            port = int(os.getenv("MYSQL_PORT", 3306))
-            user = os.getenv("MYSQL_USER", "root")
-            password = os.getenv("MYSQL_PASSWORD", "root")
-            database = os.getenv("MYSQL_DB", "studypilot_db")
-
-            m_init = pymysql.connect(host=host, port=port, user=user, password=password)
-            with m_init.cursor() as cur:
-                cur.execute(f"CREATE DATABASE IF NOT EXISTS `{database}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci")
-            m_init.close()
-
             schema_path = os.path.join(os.path.dirname(__file__), "schema_mysql.sql")
-            if os.path.exists(schema_path):
-                conn = get_db()
-                cur = conn.cursor()
-                with open(schema_path, "r", encoding="utf-8") as f:
-                    for stmt in f.read().split(";"):
-                        s = stmt.strip()
-                        if s:
-                            try:
-                                cur.execute(s)
-                            except Exception:
-                                pass
-                conn.commit()
-                conn.close()
-            return
-        except Exception as e:
-            print(f"[Database Notice] MySQL init failed ({e}). Initializing SQLite.")
+            with open(schema_path, "r", encoding="utf-8") as schema_file:
+                statements = schema_file.read().split(";")
+            cursor = conn.cursor()
+            for statement in statements:
+                if statement.strip():
+                    cursor.execute(statement)
+            conn.commit()
+        finally:
+            conn.close()
+        return
+
+    if db_type != "sqlite":
+        raise ValueError(f"Unsupported DB_TYPE: {db_type}")
 
     conn = get_db()
     cursor = conn.cursor()

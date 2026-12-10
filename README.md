@@ -109,7 +109,6 @@ Sample test files are located in the `sample_syllabi/` folder:
 3. Install backend dependencies:
    ```bash
    pip install -r requirements.txt
-   pip install openpyxl xlrd pypdf reportlab
    ```
 
 4. Configure environment variables (optional):
@@ -117,7 +116,7 @@ Sample test files are located in the `sample_syllabi/` folder:
    ```env
    SECRET_KEY=studypilot_super_secret_jwt_key_2026
    ALGORITHM=HS256
-   DATABASE_URL=sqlite:///studypilot.db
+   DB_TYPE=sqlite
    GEMINI_API_KEY=your_gemini_api_key_here
    ```
    Gemini and OpenAI integrations are called by the backend only when an API key is configured (in this environment file or the signed-in user's **Profile & Settings**). Free-text syllabus uploads use the configured provider for topic extraction; Excel and CSV uploads use their structured columns, and uploads without a key use local parsing. Confirming an import stores the topic hierarchy and schedules lesson and practice sessions. Interactive lesson content is generated and cached when a student opens a topic in the Study Planner.
@@ -222,3 +221,32 @@ The database adheres strictly to normalized relational design across 18 core tab
 - [x] CBT test scoring calculates marks, applies negative marking, and updates analytics.
 - [x] Seed data populates immediately upon launch.
 - [x] Multi-user data isolation ensures users only see their own exam records.
+
+---
+
+## 🚀 Deploy on Render with TiDB Cloud
+
+This repository includes a Render Blueprint at [`render.yaml`](./render.yaml) for the FastAPI backend and Next.js frontend. TiDB Cloud's MySQL-compatible endpoint is used by the backend; Render does not provision the TiDB database.
+
+### 1. Create the TiDB database
+
+1. Create a TiDB Cloud cluster and a database user with access to the cluster.
+2. Create a database named `studypilot` in TiDB Cloud's SQL Editor:
+   ```sql
+   CREATE DATABASE studypilot CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+   ```
+3. Copy the cluster connection host and credentials from TiDB Cloud. Use its TLS connection settings (TiDB Cloud Serverless commonly uses port `4000`; use the port shown for your cluster).
+4. Download the CA certificate provided for the TiDB connection. Do not disable certificate verification.
+
+### 2. Deploy the Render services
+
+1. Push this repository to GitHub and create a new **Blueprint** in Render using that repository and its `render.yaml`.
+2. When prompted, enter the TiDB host, username, and password. Check the port if your cluster specifies a value other than `4000`.
+3. In the backend Render service, add the TiDB CA certificate as a **Secret File** named `tidb-ca.pem`. The Blueprint sets `MYSQL_SSL_CA=/etc/secrets/tidb-ca.pem` and enables certificate and hostname verification.
+4. Wait for both services to deploy. Render builds the frontend and starts Uvicorn using Render's injected `$PORT`.
+5. In the backend service, update `FRONTEND_URL` and `FRONTEND_ORIGINS` to your Render frontend URL. If you connect a custom domain, use that domain instead and redeploy.
+6. Confirm the API responds at `https://<backend-service>.onrender.com/api/health`, then open the frontend service URL.
+
+The frontend proxies `/api/*` and `/static/*` requests to the backend. `BACKEND_URL` is linked to the backend service by the Blueprint. The backend applies `schema_mysql.sql` at startup using `CREATE TABLE IF NOT EXISTS`, so a new TiDB database does not need a separate migration command. This file is the current initial schema/bootstrap, not a versioned migration history; add and apply explicit migrations for future schema changes.
+
+Do not run `seed_data.py` against a live database unless you intentionally want the documented demo accounts/data. The free Render plan can sleep and has ephemeral local filesystems, so uploads and generated media stored under `backend/static/` are not durable; use a paid persistent disk or external object storage before relying on those files in production.

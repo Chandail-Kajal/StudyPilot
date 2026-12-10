@@ -6,6 +6,8 @@ from urllib.parse import quote
 
 def send_password_reset_email(to_email: str, user_name: str, reset_token: str) -> dict:
     frontend_url = os.getenv("FRONTEND_URL", "http://localhost:3000").rstrip("/")
+    if not frontend_url.startswith(("http://", "https://")):
+        frontend_url = f"https://{frontend_url}"
     reset_link = f"{frontend_url}/#reset-password?token={reset_token}&email={quote(to_email)}"
 
     smtp_host = os.getenv("SMTP_HOST", "smtp.gmail.com")

@@ -1,5 +1,10 @@
 import type { NextConfig } from "next";
 
+const configuredBackendUrl = process.env.BACKEND_URL?.trim();
+const backendUrl = configuredBackendUrl
+  ? `${/^https?:\/\//i.test(configuredBackendUrl) ? "" : "https://"}${configuredBackendUrl}`.replace(/\/+$/, "")
+  : "http://127.0.0.1:8000";
+
 const nextConfig: NextConfig = {
   /* config options here */
   cacheComponents: true,
@@ -16,11 +21,11 @@ const nextConfig: NextConfig = {
     return [
       {
         source: '/api/:path*',
-        destination: 'http://127.0.0.1:8000/api/:path*',
+        destination: `${backendUrl}/api/:path*`,
       },
       {
         source: '/static/:path*',
-        destination: 'http://127.0.0.1:8000/static/:path*',
+        destination: `${backendUrl}/static/:path*`,
       },
     ];
   },

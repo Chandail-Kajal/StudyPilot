@@ -2713,7 +2713,7 @@ export const AILearningStudioView: React.FC<AILearningStudioViewProps> = ({
                     {resolvedAudioUrl && (
                       <audio
                         ref={audioRef}
-                        src={resolvedAudioUrl.startsWith('http') ? resolvedAudioUrl : `http://127.0.0.1:8000${resolvedAudioUrl}`}
+                        src={resolvedAudioUrl}
                         preload="auto"
                         onTimeUpdate={() => {
                           if (audioRef.current) {

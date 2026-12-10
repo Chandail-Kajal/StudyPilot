@@ -1,0 +1,48 @@
+services:
+  - type: web
+    name: studypilot-api
+    runtime: python
+    plan: free
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: APP_ENV
+        value: production
+      - key: DB_TYPE
+        value: mysql
+      - key: MYSQL_HOST
+        sync: false
+      - key: MYSQL_PORT
+        value: "4000"
+      - key: MYSQL_USER
+        sync: false
+      - key: MYSQL_PASSWORD
+        sync: false
+      - key: MYSQL_DB
+        value: studypilot
+      - key: MYSQL_SSL
+        value: "true"
+      - key: MYSQL_SSL_CA
+        value: /etc/secrets/tidb-ca.pem
+      - key: FRONTEND_URL
+        value: https://studypilot-web.onrender.com
+      - key: FRONTEND_ORIGINS
+        value: https://studypilot-web.onrender.com
+
+  - type: web
+    name: studypilot-web
+    runtime: node
+    plan: free
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    startCommand: npm run start -- --hostname 0.0.0.0 --port $PORT
+    envVars:
+      - key: BACKEND_URL
+        fromService:
+          type: web
+          name: studypilot-api
+          property: host

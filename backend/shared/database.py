@@ -1,11 +1,14 @@
 import os
-import warnings
 
 from dotenv import load_dotenv
 from sqlalchemy import create_engine, event
 from sqlalchemy.engine import Engine
-from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, sessionmaker
+
+try:
+    from database import _mysql_connection_kwargs
+except ImportError:
+    from backend.database import _mysql_connection_kwargs
 
 
 BACKEND_DIR = os.path.dirname(os.path.dirname(__file__))
@@ -29,31 +32,34 @@ def _sqlite_engine() -> Engine:
 
 
 def _create_engine() -> Engine:
-    if os.environ.get("DB_TYPE", "mysql").lower() == "mysql":
+    db_type = os.environ.get("DB_TYPE", "sqlite").lower()
+    if db_type == "mysql":
         from sqlalchemy.engine import URL
 
+        options = _mysql_connection_kwargs()
         url = URL.create(
             "mysql+pymysql",
-            username=os.environ.get("MYSQL_USER", "root"),
-            password=os.environ.get("MYSQL_PASSWORD", "root"),
-            host=os.environ.get("MYSQL_HOST", "localhost"),
-            port=int(os.environ.get("MYSQL_PORT", "3306")),
-            database=os.environ.get("MYSQL_DB", "studypilot_db"),
+            username=options["user"],
+            password=options["password"],
+            host=options["host"],
+            port=options["port"],
+            database=options["database"],
         )
-        engine = create_engine(url, pool_pre_ping=True)
-        try:
-            with engine.connect():
-                return engine
-        except SQLAlchemyError:
-            engine.dispose()
-            warnings.warn(
-                "SQLAlchemy could not connect to MySQL; using the existing SQLite fallback.",
-                RuntimeWarning,
-                stacklevel=2,
-            )
-            return _sqlite_engine()
+        connect_args = {
+            key: options[key]
+            for key in ("ssl_ca", "ssl_verify_cert", "ssl_verify_identity")
+            if key in options
+        }
+        return create_engine(
+            url,
+            connect_args=connect_args,
+            pool_pre_ping=True,
+        )
 
-    return _sqlite_engine()
+    if db_type == "sqlite":
+        return _sqlite_engine()
+
+    raise ValueError(f"Unsupported DB_TYPE: {db_type}")
 
 
 engine = _create_engine()

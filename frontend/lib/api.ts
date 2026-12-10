@@ -1,7 +1,11 @@
 import { StudyPlan, User, UserStats, MockTest, FullSyllabusTestRequest, SyllabusParseResult } from "@/types";
 import { AUTH_KEY, PLAN_KEY } from "./seed";
 
-const API_BASE = typeof window !== 'undefined' ? '' : 'http://127.0.0.1:8000';
+const configuredBackendUrl = process.env.BACKEND_URL?.trim();
+const serverApiBase = configuredBackendUrl
+  ? `${/^https?:\/\//i.test(configuredBackendUrl) ? '' : 'https://'}${configuredBackendUrl}`.replace(/\/+$/, '')
+  : 'http://127.0.0.1:8000';
+const API_BASE = typeof window !== 'undefined' ? '' : serverApiBase;
 
 export interface StoredAuth {
   token: string;
