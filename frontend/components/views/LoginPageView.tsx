@@ -51,6 +51,7 @@ export const LoginPageView: React.FC<LoginPageViewProps> = ({
 
   // Forgot Password Confirmation State
   const [forgotSubmitted, setForgotSubmitted] = useState(false);
+  const [devResetToken, setDevResetToken] = useState<string>('');
 
   // Reset Password State
   const [resetToken, setResetToken] = useState(prefillToken);
@@ -65,11 +66,33 @@ export const LoginPageView: React.FC<LoginPageViewProps> = ({
 
   // Handle Token verification from email link
   useEffect(() => {
-    if (prefillToken) {
+    let tok = prefillToken;
+    let em = prefillEmail;
+    if (!tok && typeof window !== 'undefined') {
+      try {
+        const fullHash = window.location.hash || '';
+        const fullSearch = window.location.search || '';
+        if (fullHash.includes('reset-password') || fullHash.includes('token=')) {
+          const qIdx = fullHash.indexOf('?');
+          if (qIdx !== -1) {
+            const params = new URLSearchParams(fullHash.substring(qIdx + 1));
+            tok = params.get('token') || '';
+            em = params.get('email') || em;
+          }
+        }
+        if (!tok && fullSearch) {
+          const params = new URLSearchParams(fullSearch);
+          tok = params.get('token') || params.get('reset_token') || '';
+          em = params.get('email') || em;
+        }
+      } catch (e) { }
+    }
+
+    if (tok) {
       setMode('reset');
-      setResetToken(prefillToken);
-      if (prefillEmail) setEmailOrUsername(prefillEmail);
-      verifyToken(prefillToken);
+      setResetToken(tok);
+      if (em) setEmailOrUsername(em);
+      verifyToken(tok);
     }
   }, [prefillToken, prefillEmail]);
 
@@ -154,6 +177,9 @@ export const LoginPageView: React.FC<LoginPageViewProps> = ({
     try {
       const res = await onForgotPassword(emailToReset);
       setForgotSubmitted(true);
+      if (res?.dev_reset_token) {
+        setDevResetToken(res.dev_reset_token);
+      }
       setSuccess(
         res?.message ||
         `If an account exists with ${emailToReset}, a password reset link has been dispatched to your inbox.`
@@ -184,7 +210,7 @@ export const LoginPageView: React.FC<LoginPageViewProps> = ({
     setLoading(true);
     try {
       await onResetPassword(resetToken.trim(), newPassword);
-      setSuccess('Password updated successfully! Please sign in with your new password.');
+      setSuccess('Password reset successfully! You can now log in only with your new password.');
       setMode('login');
       setPassword('');
       setConfirmPassword('');
@@ -229,21 +255,28 @@ export const LoginPageView: React.FC<LoginPageViewProps> = ({
           gap: '12px'
         }}
       >
-        <button
-          onClick={toggleTheme}
-          className="tbtn iconly"
-          aria-label="Toggle theme"
-          style={{
-            background: 'var(--surface)',
-            border: '1px solid var(--line)',
-            borderRadius: '10px',
-            padding: '8px',
-            color: 'var(--ink)',
-            cursor: 'pointer'
-          }}
-        >
-          <Icon name={isDark ? 'sun' : 'moon'} size={18} />
-        </button>
+        <div className="theme-segmented-switch" role="group" aria-label="Theme mode switcher">
+          <button
+            type="button"
+            className={`theme-segment-btn ${!isDark ? 'active' : ''}`}
+            onClick={() => isDark && toggleTheme()}
+            title="Switch to Light Theme"
+            aria-label="Switch to Light Theme"
+            aria-pressed={!isDark}
+          >
+            <Icon name="sun" size={15} />
+          </button>
+          <button
+            type="button"
+            className={`theme-segment-btn ${isDark ? 'active' : ''}`}
+            onClick={() => !isDark && toggleTheme()}
+            title="Switch to Dark Theme"
+            aria-label="Switch to Dark Theme"
+            aria-pressed={isDark}
+          >
+            <Icon name="moon" size={15} />
+          </button>
+        </div>
       </div>
 
       {/* Main Container Card */}
@@ -376,6 +409,30 @@ export const LoginPageView: React.FC<LoginPageViewProps> = ({
             <span>⚠️</span>
             <div style={{ flex: 1 }}>
               <div>{error}</div>
+              {/* If invalid credentials on login, offer quick direct link to reset password */}
+              {error.toLowerCase().includes('invalid email or password') && mode === 'login' && (
+                <div style={{ marginTop: '8px' }}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMode('forgot');
+                      setForgotSubmitted(false);
+                      setError(null);
+                      setSuccess(null);
+                    }}
+                    className="link-text-btn"
+                    style={{
+                      padding: '4px 8px',
+                      fontSize: '12px',
+                      fontWeight: 700,
+                      color: 'var(--accent)',
+                      borderRadius: '6px'
+                    }}
+                  >
+                    Forgot your password? Reset it here &rarr;
+                  </button>
+                </div>
+              )}
               {/* Only on register failure when account already exists: show a simple Switch to Sign In button without password change suggestions */}
               {error.toLowerCase().includes('already exists') && mode === 'register' && (
                 <div style={{ marginTop: '8px' }}>
@@ -476,17 +533,31 @@ export const LoginPageView: React.FC<LoginPageViewProps> = ({
             </div>
 
             <div>
-              <label
-                style={{
-                  display: 'block',
-                  fontSize: '13px',
-                  fontWeight: 600,
-                  color: 'var(--ink)',
-                  marginBottom: '6px'
-                }}
-              >
-                Password
-              </label>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
+                <label
+                  style={{
+                    fontSize: '13px',
+                    fontWeight: 600,
+                    color: 'var(--ink)'
+                  }}
+                >
+                  Password
+                </label>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode('forgot');
+                    setForgotSubmitted(false);
+                    setError(null);
+                    setSuccess(null);
+                  }}
+                  className="link-text-btn"
+                  title="Forgot your password? Click here to reset it"
+                  aria-label="Forgot password link"
+                >
+                  Forgot Password?
+                </button>
+              </div>
 
               <div style={{ position: 'relative' }}>
                 <input
@@ -544,7 +615,7 @@ export const LoginPageView: React.FC<LoginPageViewProps> = ({
                 </button>
               </div>
 
-              {/* Requirement: Forgot Password? link directly below the password field */}
+              {/* Requirement: Forgot Password? trigger directly accessible below password input */}
               <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '6px' }}>
                 <button
                   type="button"
@@ -554,17 +625,11 @@ export const LoginPageView: React.FC<LoginPageViewProps> = ({
                     setError(null);
                     setSuccess(null);
                   }}
-                  style={{
-                    background: 'none',
-                    border: 0,
-                    color: 'var(--accent)',
-                    fontSize: '13px',
-                    fontWeight: 600,
-                    cursor: 'pointer',
-                    padding: '2px 0'
-                  }}
+                  className="link-text-btn"
+                  style={{ fontSize: '12.5px' }}
                 >
-                  Forgot Password?
+                  <Icon name="focus" size={13} />
+                  <span>Forgot Password?</span>
                 </button>
               </div>
             </div>
@@ -863,6 +928,35 @@ export const LoginPageView: React.FC<LoginPageViewProps> = ({
                 >
                   💡 <strong>Next steps:</strong> Please check your email inbox and spam folder. Click the reset button or link inside to set your new password. The link expires in <strong>30 minutes</strong>.
                 </div>
+                {devResetToken && (
+                  <div style={{ marginBottom: '16px' }}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMode('reset');
+                        setResetToken(devResetToken);
+                        verifyToken(devResetToken);
+                      }}
+                      style={{
+                        width: '100%',
+                        padding: '12px',
+                        borderRadius: '12px',
+                        border: '1px dashed var(--accent)',
+                        background: 'rgba(37, 99, 235, 0.08)',
+                        color: 'var(--accent)',
+                        fontSize: '13.5px',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: '8px'
+                      }}
+                    >
+                      <span>⚡ Local Test: Open Password Reset Form &rarr;</span>
+                    </button>
+                  </div>
+                )}
                 <button
                   type="button"
                   onClick={() => {

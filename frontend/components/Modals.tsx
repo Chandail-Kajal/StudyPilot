@@ -164,7 +164,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         setSuccess(msg);
       } else {
         await onResetPassword(resetToken, newPassword);
-        setSuccess('Password updated successfully! Please sign in with your new password.');
+        setSuccess('Password updated successfully! You can now log in only with your new password.');
         setTab('login');
         setForgotStep(1);
         setPassword('');
@@ -265,7 +265,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '-8px', marginBottom: '8px' }}>
               <button
                 type="button"
-                className="linkbtn"
+                className="link-text-btn"
                 onClick={() => { setTab('forgot'); setError(null); setSuccess(null); }}
                 style={{ fontSize: '12.5px', color: 'var(--accent)' }}
               >

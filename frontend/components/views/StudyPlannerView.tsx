@@ -10,6 +10,7 @@ interface StudyPlannerViewProps {
   activeExam: Exam | null;
   onNavigate: (view: string) => void;
   showToast: (msg: string) => void;
+  isDark?: boolean;
   onStartFocusSession?: (mins: number, subjectName?: string) => void;
   onOpenTopicStudio?: (topicId: string) => void;
 }
@@ -43,6 +44,7 @@ export const StudyPlannerView: React.FC<StudyPlannerViewProps> = ({
   activeExam,
   onNavigate,
   showToast,
+  isDark = false,
   onStartFocusSession,
   onOpenTopicStudio
 }) => {
@@ -421,7 +423,6 @@ export const StudyPlannerView: React.FC<StudyPlannerViewProps> = ({
               className="btn primary"
               style={{
                 background: activeTheme.btnGrad,
-                color: '#FFFFFF',
                 border: 'none',
                 fontWeight: 700,
                 fontSize: '13px',
@@ -442,7 +443,6 @@ export const StudyPlannerView: React.FC<StudyPlannerViewProps> = ({
               className="btn"
               style={{
                 background: 'rgba(255, 255, 255, 0.08)',
-                color: '#E2E8F0',
                 border: '1px solid rgba(255, 255, 255, 0.15)',
                 fontSize: '13px',
                 padding: '10px 16px',
@@ -462,7 +462,6 @@ export const StudyPlannerView: React.FC<StudyPlannerViewProps> = ({
               className="btn"
               style={{
                 background: 'rgba(255, 255, 255, 0.08)',
-                color: '#E2E8F0',
                 border: '1px solid rgba(255, 255, 255, 0.15)',
                 fontSize: '13px',
                 padding: '10px',
@@ -1135,7 +1134,6 @@ export const StudyPlannerView: React.FC<StudyPlannerViewProps> = ({
                   className="btn primary"
                   style={{
                     background: 'linear-gradient(135deg, #0284C7 0%, #38BDF8 100%)',
-                    color: '#FFFFFF',
                     border: 'none',
                     fontWeight: 700
                   }}

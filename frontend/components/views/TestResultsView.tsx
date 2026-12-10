@@ -180,13 +180,14 @@ export const TestResultsView: React.FC<TestResultsViewProps> = ({
                     ? 'border-success/30 bg-success/5'
                     : isIncorrect
                     ? 'border-danger/30 bg-danger/5'
-                    : 'border-slate-800 bg-slate-900/40'
+                    : ''
                 }`}
+                style={!isCorrect && !isIncorrect ? { borderColor: 'var(--line)', background: 'var(--surface2)' } : undefined}
               >
                 {/* Question Header */}
                 <div className="flex items-center justify-between gap-2 mb-2 flex-wrap">
                   <div className="flex items-center gap-2">
-                    <span className="font-bold text-sm text-slate-300">Q{idx + 1}.</span>
+                    <span className="font-bold text-sm" style={{ color: 'var(--ink)' }}>Q{idx + 1}.</span>
                     {item.topic_name && (
                       <span className="badge badge-outline text-xs text-muted">
                         {item.topic_name}
@@ -206,7 +207,7 @@ export const TestResultsView: React.FC<TestResultsViewProps> = ({
                       </span>
                     )}
                     {isUnanswered && (
-                      <span className="badge bg-slate-800 text-slate-400 text-xs">
+                      <span className="badge text-xs" style={{ background: 'var(--line)', color: 'var(--muted)' }}>
                         Unattempted (0)
                       </span>
                     )}
@@ -214,7 +215,7 @@ export const TestResultsView: React.FC<TestResultsViewProps> = ({
                 </div>
 
                 {/* Question Text */}
-                <p className="text-base font-medium text-slate-100 mb-3 whitespace-pre-line">
+                <p className="text-base font-medium mb-3 whitespace-pre-line" style={{ color: 'var(--ink)' }}>
                   {qText}
                 </p>
 
@@ -225,19 +226,30 @@ export const TestResultsView: React.FC<TestResultsViewProps> = ({
                       const isOptionCorrect = optIdx === Number(correctAnsStr) || opt === correctAnsStr;
                       const isOptionSelected = optIdx === Number(selAnswer) || opt === String(selAnswer);
 
-                      let optClass = 'bg-slate-900 border-slate-800 text-slate-300';
+                      let optClass = '';
+                      let optStyle: React.CSSProperties = {
+                        background: 'var(--surface)',
+                        borderColor: 'var(--line)',
+                        color: 'var(--ink)'
+                      };
                       if (isOptionCorrect) {
                         optClass = 'bg-success/20 border-success/60 text-success font-semibold';
+                        optStyle = {};
                       } else if (isOptionSelected && !isCorrect) {
                         optClass = 'bg-danger/20 border-danger/60 text-danger font-semibold';
+                        optStyle = {};
                       }
 
                       return (
                         <div
                           key={optIdx}
                           className={`p-2.5 rounded-lg border text-sm flex items-start gap-2 ${optClass}`}
+                          style={optStyle}
                         >
-                          <span className="font-mono text-xs w-5 h-5 rounded flex items-center justify-center bg-slate-800/80 shrink-0">
+                          <span
+                            className="font-mono text-xs w-5 h-5 rounded flex items-center justify-center shrink-0"
+                            style={{ background: 'var(--line)', color: 'var(--ink)' }}
+                          >
                             {String.fromCharCode(65 + optIdx)}
                           </span>
                           <span className="flex-1">{opt}</span>
@@ -255,7 +267,10 @@ export const TestResultsView: React.FC<TestResultsViewProps> = ({
 
                 {/* Explanation */}
                 {item.explanation && (
-                  <div className="p-3 rounded-lg bg-slate-900/80 border border-slate-800 text-xs text-slate-300 mt-2">
+                  <div
+                    className="p-3 rounded-lg border text-xs mt-2"
+                    style={{ background: 'var(--surface2)', borderColor: 'var(--line)', color: 'var(--ink)' }}
+                  >
                     <span className="font-semibold text-primary block mb-1">Explanation:</span>
                     {item.explanation}
                   </div>

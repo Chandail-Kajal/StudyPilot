@@ -228,17 +228,21 @@ def forgot_password(req: ForgotPasswordRequest):
 
     import email_service
     # Send email containing the secure raw token link
-    email_service.send_password_reset_email(
+    email_res = email_service.send_password_reset_email(
         to_email=email,
         user_name=user_name,
         reset_token=raw_token
     )
 
-    # Note: reset_token and reset_link are NEVER returned in the client HTTP response
-    return {
+    resp = {
         "success": True,
         "message": generic_msg
     }
+    # In local development without configured SMTP, expose simulated reset link/token
+    if not os.getenv("SMTP_USER"):
+        resp["dev_reset_token"] = raw_token
+        resp["dev_reset_link"] = email_res.get("reset_link")
+    return resp
 
 
 def verify_reset_token(token: str):
@@ -334,9 +338,10 @@ def reset_password(req: ResetPasswordRequest):
     user_id = row["user_id"]
     new_hash, new_salt = hash_password(new_pwd)
 
+    now_str = datetime.now().isoformat()
     cursor.execute("""
-        UPDATE users SET password_hash = ?, salt = ? WHERE id = ?
-    """, (new_hash, new_salt, user_id))
+        UPDATE users SET password_hash = ?, salt = ?, updated_at = ? WHERE id = ?
+    """, (new_hash, new_salt, now_str, user_id))
 
     # Invalidate all reset tokens for this user
     cursor.execute("UPDATE password_resets SET used = 1 WHERE user_id = ?", (user_id,))
@@ -348,7 +353,7 @@ def reset_password(req: ResetPasswordRequest):
 
     return {
         "success": True,
-        "message": "Password reset successfully. You can now log in with your new password."
+        "message": "Password reset successfully. You can now log in only with your new password."
     }
 
 

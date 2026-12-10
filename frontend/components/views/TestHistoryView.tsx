@@ -205,7 +205,7 @@ export const TestHistoryView: React.FC<TestHistoryViewProps> = ({
         <div className="card overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
-              <thead className="bg-slate-900/80 text-xs font-semibold text-muted uppercase tracking-wider border-b border-slate-800">
+              <thead className="text-xs font-semibold text-muted uppercase tracking-wider border-b" style={{ background: 'var(--surface2)', borderBottomColor: 'var(--line)' }}>
                 <tr>
                   <th className="p-4">Test Name</th>
                   <th className="p-4">Type</th>
@@ -217,7 +217,7 @@ export const TestHistoryView: React.FC<TestHistoryViewProps> = ({
                   <th className="p-4 text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800">
+              <tbody className="divide-y" style={{ borderColor: 'var(--line)' }}>
                 {filteredHistory.map(item => {
                   const isCompleted = item.status === 'completed';
                   const totalAnswered = item.correct_count + item.incorrect_count;
@@ -227,9 +227,9 @@ export const TestHistoryView: React.FC<TestHistoryViewProps> = ({
                   const isReviewing = loadingAttemptId === item.id;
 
                   return (
-                    <tr key={item.id} className="hover:bg-slate-900/50 transition-colors">
+                    <tr key={item.id} className="transition-colors hover:opacity-90" style={{ borderBottom: '1px solid var(--line)' }}>
                       <td className="p-4">
-                        <div className="font-semibold text-slate-100">{item.test_name}</div>
+                        <div className="font-semibold" style={{ color: 'var(--ink)' }}>{item.test_name}</div>
                         <div className="text-xs text-muted">{item.total_questions} Questions • {item.total_marks} Marks Max</div>
                       </td>
 

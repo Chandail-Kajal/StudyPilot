@@ -1,11 +1,15 @@
 @import "tailwindcss";
 
-:root {
+:root,
+:root[data-theme="light"],
+html.light,
+body.light {
   --bg: #F4F7FB;
   --bg-mesh: radial-gradient(circle at 12% 8%, rgba(79, 70, 229, 0.065), transparent 36%),
              radial-gradient(circle at 88% 12%, rgba(14, 165, 233, 0.055), transparent 34%);
   --surface: #FFFFFF;
   --surface2: #F8FAFC;
+  --surface-hover: #FFFFFF;
   --surface-glass: rgba(255, 255, 255, 0.84);
   --ink: #0F172A;
   --text: #0F172A;
@@ -30,15 +34,18 @@
   --f-display: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
   --f-body: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
   --f-mono: 'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace;
+  color-scheme: light;
 }
 
 :root[data-theme="dark"],
+html.dark,
 body.dark {
   --bg: #080C14;
   --bg-mesh: radial-gradient(circle at 12% 8%, rgba(99, 102, 241, 0.13), transparent 40%),
              radial-gradient(circle at 88% 12%, rgba(56, 189, 248, 0.09), transparent 36%);
   --surface: #0F172A;
   --surface2: #162033;
+  --surface-hover: #080C14;
   --surface-glass: rgba(15, 23, 42, 0.80);
   --ink: #F1F5F9;
   --text: #F1F5F9;
@@ -325,14 +332,17 @@ button {
 }
 
 .navbtn:hover {
-  background: var(--surface2);
-  color: var(--ink);
+  background: #FFFFFF !important;
+  color: #000000 !important;
   transform: translateX(4px);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
 }
 
-.navbtn:hover .ic {
-  transform: scale(1.15);
-  color: var(--accent);
+.navbtn:hover .ic,
+.navbtn:hover .lbl,
+.navbtn:hover span {
+  transform: scale(1.12);
+  color: #000000 !important;
 }
 
 .navbtn:active {
@@ -639,6 +649,21 @@ button {
   color: var(--ink);
 }
 
+.link-text-btn {
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  padding: 4px 8px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  color: var(--accent);
+  transition: all 0.2s ease;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
 .iconbtn {
   width: 32px;
   height: 32px;
@@ -758,7 +783,7 @@ button {
 }
 
 .ttl:hover {
-  color: var(--accent);
+  color: #000000 !important;
 }
 
 .task.done .ttl {
@@ -2480,8 +2505,13 @@ label.f {
 
 .cmd-item:hover,
 .cmd-item.selected {
-  background: var(--accent-soft);
-  color: var(--accent);
+  background: #FFFFFF !important;
+  color: #000000 !important;
+}
+
+.cmd-item:hover *,
+.cmd-item.selected * {
+  color: #000000 !important;
 }
 
 .cmd-item-icon {
@@ -2655,6 +2685,150 @@ label.f {
   background: var(--surface);
   color: var(--accent);
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+}
+
+/* Theme Segmented Switch Control */
+.theme-segmented-switch {
+  display: inline-flex;
+  align-items: center;
+  background: var(--surface2);
+  border: 1px solid var(--line);
+  border-radius: 9999px;
+  padding: 3px;
+  position: relative;
+  user-select: none;
+  gap: 3px;
+  height: 38px;
+}
+
+.theme-segment-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 9999px;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition: all 0.16s ease;
+  padding: 0;
+}
+
+.theme-segment-btn:hover {
+  color: var(--ink);
+}
+
+.theme-segment-btn.active {
+  background: var(--surface);
+  color: var(--accent);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12), 0 0 0 1px var(--line);
+}
+
+/* ==========================================================================
+   Universal Rule: On hover, all buttons and interactive elements have
+   crisp pure WHITE background (#FFFFFF) and pure BLACK text & icons (#000000).
+   ========================================================================== */
+
+/* 1. Global Interactive Elements: Text & Icons turn solid black on hover */
+button:hover,
+button:hover *,
+.btn:hover,
+.btn:hover *,
+.btn.primary:hover,
+.btn.primary:hover *,
+.btn-primary:hover,
+.btn-primary:hover *,
+.btn-outline:hover,
+.btn-outline:hover *,
+.tbtn:hover,
+.tbtn:hover *,
+.navbtn:hover,
+.navbtn:hover *,
+.iconbtn:hover,
+.iconbtn:hover *,
+.user-pill-btn:hover,
+.user-pill-btn:hover *,
+.cmd-trigger:hover,
+.cmd-trigger:hover *,
+.exam-select-pro:hover,
+.exam-select-pro:hover *,
+.accent-swatch-btn:hover,
+.accent-swatch-btn:hover *,
+.filter-tab-btn:hover,
+.filter-tab-btn:hover *,
+.day-header:hover,
+.day-header:hover *,
+.theme-segment-btn:hover,
+.theme-segment-btn:hover *,
+.theme-segment-btn.active,
+.theme-segment-btn.active *,
+.cmd-item:hover,
+.cmd-item:hover *,
+.cmd-item.selected,
+.cmd-item.selected *,
+.chip:hover,
+.chip:hover *,
+.addslot:hover,
+.addslot:hover *,
+.linkbtn:hover,
+.linkbtn:hover *,
+.link-text-btn:hover,
+.link-text-btn:hover *,
+.cloud-status-badge:hover,
+.cloud-status-badge:hover *,
+a:hover,
+a:hover *,
+[role="button"]:hover,
+[role="button"]:hover *,
+[class*="hover:"]:hover,
+[class*="hover:"]:hover * {
+  color: #000000 !important;
+  fill: #000000 !important;
+  stroke: #000000 !important;
+}
+
+/* 2. Pure WHITE background on hover for all buttons and interactive elements */
+button:not(:disabled):hover,
+.btn:not(:disabled):hover,
+.btn.primary:not(:disabled):hover,
+.btn-primary:not(:disabled):hover,
+.btn-outline:not(:disabled):hover,
+.tbtn:hover,
+.iconbtn:hover,
+.navbtn:hover,
+.user-pill-btn:hover,
+.cmd-trigger:hover,
+.exam-select-pro:hover,
+.accent-swatch-btn:hover,
+.filter-tab-btn:hover,
+.day-header:hover,
+.theme-segment-btn:hover,
+.theme-segment-btn.active,
+.cmd-item:hover,
+.chip:hover,
+.addslot:hover,
+[role="button"]:hover,
+[class*="hover:bg-"]:hover {
+  background: #FFFFFF !important;
+  background-color: #FFFFFF !important;
+  background-image: none !important;
+  border-color: #CBD5E1 !important;
+  filter: none !important;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12) !important;
+}
+
+/* 3. Table Rows on hover: Pure white background with black text */
+tbody tr:hover,
+tbody tr:hover td {
+  background: #FFFFFF !important;
+  color: #000000 !important;
+}
+tbody tr:hover td * {
+  color: #000000 !important;
+  fill: #000000 !important;
+  stroke: #000000 !important;
 }
 
 

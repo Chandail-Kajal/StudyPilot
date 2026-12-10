@@ -114,7 +114,7 @@ export const PerformanceAnalyticsView: React.FC<PerformanceAnalyticsViewProps> =
                   </span>
                 </div>
                 <div className="flex items-baseline gap-2">
-                  <span className="text-5xl font-black text-white">{readiness}</span>
+                  <span className="text-5xl font-black" style={{ color: 'var(--ink)' }}>{readiness}</span>
                   <span className="text-xl text-muted font-bold">/ 100</span>
                 </div>
                 <p className="text-xs text-muted mt-2">
@@ -123,7 +123,7 @@ export const PerformanceAnalyticsView: React.FC<PerformanceAnalyticsViewProps> =
               </div>
 
               <div className="mt-6">
-                <div className="w-full bg-slate-800 rounded-full h-3 overflow-hidden">
+                <div className="w-full rounded-full h-3 overflow-hidden" style={{ background: 'var(--surface2)', border: '1px solid var(--line)' }}>
                   <div
                     className={`h-full transition-all duration-700 ${
                       readiness >= 75 ? 'bg-success' : readiness >= 50 ? 'bg-primary' : 'bg-warning'
@@ -142,13 +142,13 @@ export const PerformanceAnalyticsView: React.FC<PerformanceAnalyticsViewProps> =
             <div className="card p-6 col-span-1 lg:col-span-2 flex flex-col justify-between">
               <h3 className="text-sm font-bold uppercase tracking-wider text-muted mb-4">CBT Testing Trajectory</h3>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-                <div className="p-3 rounded-xl bg-slate-900/80 border border-slate-800">
+                <div className="p-3 rounded-xl border" style={{ background: 'var(--surface2)', borderColor: 'var(--line)' }}>
                   <div className="text-xs text-muted">Tests Taken</div>
-                  <div className="text-2xl font-bold text-slate-100 mt-1">{testStats.total_attempts}</div>
+                  <div className="text-2xl font-bold mt-1" style={{ color: 'var(--ink)' }}>{testStats.total_attempts}</div>
                   <div className="text-xs text-muted mt-1">Mock attempts</div>
                 </div>
 
-                <div className="p-3 rounded-xl bg-slate-900/80 border border-slate-800">
+                <div className="p-3 rounded-xl border" style={{ background: 'var(--surface2)', borderColor: 'var(--line)' }}>
                   <div className="text-xs text-muted">Avg Test Score</div>
                   <div className={`text-2xl font-bold mt-1 ${testStats.avg_score_pct >= 60 ? 'text-success' : 'text-warning'}`}>
                     {testStats.avg_score_pct}%
@@ -156,13 +156,13 @@ export const PerformanceAnalyticsView: React.FC<PerformanceAnalyticsViewProps> =
                   <div className="text-xs text-muted mt-1">Across all tests</div>
                 </div>
 
-                <div className="p-3 rounded-xl bg-slate-900/80 border border-slate-800">
+                <div className="p-3 rounded-xl border" style={{ background: 'var(--surface2)', borderColor: 'var(--line)' }}>
                   <div className="text-xs text-muted">Questions Solved</div>
                   <div className="text-2xl font-bold text-info mt-1">{testStats.total_questions_solved}</div>
                   <div className="text-xs text-muted mt-1">CBT questions</div>
                 </div>
 
-                <div className="p-3 rounded-xl bg-slate-900/80 border border-slate-800">
+                <div className="p-3 rounded-xl border" style={{ background: 'var(--surface2)', borderColor: 'var(--line)' }}>
                   <div className="text-xs text-muted">Overall Accuracy</div>
                   <div className={`text-2xl font-bold mt-1 ${testStats.overall_accuracy_pct >= 70 ? 'text-success' : 'text-warning'}`}>
                     {testStats.overall_accuracy_pct}%
@@ -172,20 +172,20 @@ export const PerformanceAnalyticsView: React.FC<PerformanceAnalyticsViewProps> =
               </div>
 
               {/* Topic Mastery Distribution Bar */}
-              <div className="mt-6 pt-4 border-t border-slate-800">
+              <div className="mt-6 pt-4" style={{ borderTop: '1px solid var(--line)' }}>
                 <div className="flex justify-between items-center text-xs mb-2">
-                  <span className="font-semibold text-slate-300">Syllabus Topic Mastery Status ({totalTopics} Total)</span>
+                  <span className="font-semibold" style={{ color: 'var(--ink)' }}>Syllabus Topic Mastery Status ({totalTopics} Total)</span>
                   <div className="flex items-center gap-3">
                     <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded bg-success"></span> Mastered: {masteredTopics}</span>
                     <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded bg-warning"></span> Reviewing: {reviewingTopics}</span>
-                    <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded bg-slate-700"></span> Unstarted: {unstartedTopics}</span>
+                    <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded" style={{ background: 'var(--line)' }}></span> Unstarted: {unstartedTopics}</span>
                   </div>
                 </div>
 
-                <div className="w-full bg-slate-800 rounded-full h-3 flex overflow-hidden">
+                <div className="w-full rounded-full h-3 flex overflow-hidden" style={{ background: 'var(--surface2)', border: '1px solid var(--line)' }}>
                   <div style={{ width: `${totalTopics > 0 ? (masteredTopics / totalTopics) * 100 : 0}%` }} className="bg-success" title="Mastered" />
                   <div style={{ width: `${totalTopics > 0 ? (reviewingTopics / totalTopics) * 100 : 0}%` }} className="bg-warning" title="In Review" />
-                  <div style={{ width: `${totalTopics > 0 ? (unstartedTopics / totalTopics) * 100 : 0}%` }} className="bg-slate-700" title="Unstarted" />
+                  <div style={{ width: `${totalTopics > 0 ? (unstartedTopics / totalTopics) * 100 : 0}%`, background: 'var(--line)' }} title="Unstarted" />
                 </div>
               </div>
             </div>
@@ -210,10 +210,10 @@ export const PerformanceAnalyticsView: React.FC<PerformanceAnalyticsViewProps> =
                 {subjectProficiency.map((subj: any) => {
                   const pct = subj.proficiency_percentage ?? subj.proficiency_percent ?? 0;
                   return (
-                    <div key={subj.subject_name} className="p-4 rounded-xl bg-slate-900/60 border border-slate-800">
+                    <div key={subj.subject_name} className="p-4 rounded-xl border" style={{ background: 'var(--surface2)', borderColor: 'var(--line)' }}>
                       <div className="flex justify-between items-center mb-2">
                         <div>
-                          <span className="font-semibold text-slate-100 text-sm">{subj.subject_name}</span>
+                          <span className="font-semibold text-sm" style={{ color: 'var(--ink)' }}>{subj.subject_name}</span>
                           <span className="text-xs text-muted ml-2">
                             ({subj.mastered_topics} / {subj.total_topics || subj.topic_count || 0} topics mastered)
                           </span>
@@ -223,7 +223,7 @@ export const PerformanceAnalyticsView: React.FC<PerformanceAnalyticsViewProps> =
                         </span>
                       </div>
 
-                      <div className="w-full bg-slate-800 rounded-full h-2 overflow-hidden">
+                      <div className="w-full rounded-full h-2 overflow-hidden" style={{ background: 'var(--line)' }}>
                         <div
                           className={`h-full transition-all duration-500 ${
                             pct >= 75 ? 'bg-success' : pct >= 40 ? 'bg-primary' : 'bg-warning'
@@ -246,7 +246,7 @@ export const PerformanceAnalyticsView: React.FC<PerformanceAnalyticsViewProps> =
                   <Icon name="alert-circle" className="w-5 h-5 text-danger" />
                   Priority Focus: Underperforming Topics
                 </h3>
-                <button onClick={() => onNavigate('smart_revision')} className="btn btn-sm btn-danger text-white">
+                <button onClick={() => onNavigate('smart_revision')} className="btn btn-sm btn-danger">
                   Schedule Immediate Revision
                 </button>
               </div>
@@ -256,9 +256,9 @@ export const PerformanceAnalyticsView: React.FC<PerformanceAnalyticsViewProps> =
 
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
                 {weakTopics.map((wt: any) => (
-                  <div key={wt.topic_name} className="p-3 rounded-lg bg-slate-900/90 border border-danger/30 flex items-center justify-between">
+                  <div key={wt.topic_name} className="p-3 rounded-lg border border-danger/30 flex items-center justify-between" style={{ background: 'var(--surface2)' }}>
                     <div>
-                      <div className="text-sm font-semibold text-slate-200">{wt.topic_name}</div>
+                      <div className="text-sm font-semibold" style={{ color: 'var(--ink)' }}>{wt.topic_name}</div>
                       <div className="text-xs text-muted">{wt.subject_name}</div>
                     </div>
                     <span className="badge badge-danger text-xs">{wt.incorrect_count || wt.completion_percentage || 0} Mistakes</span>
