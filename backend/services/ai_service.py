@@ -45,6 +45,8 @@ async def parse_and_plan_syllabus(
         else:
             raw_text = extract_unstructured_syllabus_text(content_bytes, ext)
             if not raw_text.strip():
+                print("parse_and_plan_syllabus()#raw_text_is_empty")
+                print(raw_text)
                 raise HTTPException(status_code=400, detail="No readable syllabus text was found in the uploaded file.")
             rows, analysis_source = await syllabus_parser.analyze_unstructured_rows(
                 raw_text,
