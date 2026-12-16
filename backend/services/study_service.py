@@ -1,4 +1,5 @@
 import math
+import re
 from routers.common import *
 from schemas import *
 
@@ -1911,7 +1912,236 @@ def get_previous_year_papers(
     return {"papers": papers}
 
 
-def create_previous_year_paper(req: PYPCreateRequest, user: dict = Depends(get_current_user)):
+def _resolve_subject_topics_for_paper(
+    cursor: Any,
+    exam_id: str,
+    subject_hint: Optional[str],
+    title_hint: Optional[str]
+) -> tuple:
+    cursor.execute("""
+        SELECT t.id, t.id as topic_id, t.topic_name, t.difficulty, t.importance,
+               s.id as subject_id, s.subject_name, t.unit_id
+        FROM topics t
+        JOIN subjects s ON t.subject_id = s.id
+        WHERE s.exam_id = ?
+        ORDER BY s.display_order ASC, t.display_order ASC
+    """, (exam_id,))
+    all_topics = [dict(r) for r in cursor.fetchall()]
+
+    cursor.execute("SELECT id, subject_name FROM subjects WHERE exam_id = ? ORDER BY display_order ASC", (exam_id,))
+    all_subjects = [dict(r) for r in cursor.fetchall()]
+
+    subj_clean = (subject_hint or "").strip()
+    is_generic_subj = not subj_clean or subj_clean.lower() in ("all", "all subjects", "general")
+
+    def matches_subject(candidate: str, needle: str) -> bool:
+        c = candidate.lower().strip()
+        n = needle.lower().strip()
+        if not c or not n:
+            return False
+        if c == n or c.startswith(n) or n.startswith(c):
+            return True
+        if n in c or c in n:
+            return True
+        tokens = [tok for tok in re.split(r"[^a-z0-9]+", n) if len(tok) >= 3]
+        return any(tok in c for tok in tokens)
+
+    search_needle = title_hint or "" if is_generic_subj else subj_clean
+    matched_topics: List[Dict[str, Any]] = []
+    resolved_subject_name = subj_clean if not is_generic_subj else (title_hint or "All Subjects")
+
+    if search_needle and all_topics:
+        sn_lower = search_needle.lower().strip()
+        exact_subjs = [s["subject_name"] for s in all_subjects if (s.get("subject_name") or "").lower().strip() == sn_lower]
+        if exact_subjs:
+            clean_subjs = exact_subjs
+            matching_subjs = exact_subjs
+        else:
+            matching_subjs = [s["subject_name"] for s in all_subjects if matches_subject(s.get("subject_name") or "", search_needle)]
+            # Prefer clean subject names over sub-bullet headings (e.g. "- Math Functions")
+            clean_subjs = [s for s in matching_subjs if not s.strip().startswith("-")]
+            # For math/mathematics queries, prefer full "Mathematics" subject over mixed shorthand if available
+            if sn_lower in ("math", "maths", "mathematics"):
+                canon_math = [s for s in clean_subjs if s.lower().strip() == "mathematics"]
+                if canon_math:
+                    clean_subjs = canon_math
+        effective_subj_names = set(clean_subjs or matching_subjs)
+        matched_topics = [
+            {**t, "topic_name": (t.get("topic_name") or "").replace("\u200b", "").strip()}
+            for t in all_topics
+            if (t.get("subject_name") or "") in effective_subj_names
+        ]
+        # Prefer authentic syllabus chapters/topics over exam schedule metadata noise
+        noise_words = {"pre board", "pre board i", "pre board ii", "half yearly", "mid term", "examination"}
+        filtered_topics = [
+            t for t in matched_topics
+            if (t.get("topic_name") or "").lower().strip() not in noise_words
+            and not any(nw in (t.get("topic_name") or "").lower() for nw in ("pre board", "half yearly", "mid term"))
+            and len((t.get("topic_name") or "").strip()) >= 3
+        ]
+        if filtered_topics:
+            matched_topics = filtered_topics
+        if matched_topics:
+            if not is_generic_subj:
+                resolved_subject_name = subj_clean
+            elif clean_subjs or matching_subjs:
+                pool_names = clean_subjs or matching_subjs
+                matched_subjs_sorted = sorted(pool_names, key=lambda x: (x.lower() != (title_hint or "").lower().strip(), len(x)))
+                resolved_subject_name = matched_subjs_sorted[0]
+
+    if not matched_topics:
+        matched_topics = [{**t, "topic_name": (t.get("topic_name") or "").replace("\u200b", "").strip()} for t in all_topics]
+
+    return resolved_subject_name, matched_topics
+
+
+async def ensure_pyp_questions(
+    paper_id: str,
+    user: dict,
+    force_regenerate: bool = False,
+    subject_override: Optional[str] = None,
+    num_questions_override: Optional[int] = None,
+) -> List[Dict[str, Any]]:
+    conn = get_db()
+    cursor = conn.cursor()
+
+    cursor.execute("SELECT * FROM previous_year_papers WHERE id = ?", (paper_id,))
+    paper = cursor.fetchone()
+    if not paper:
+        conn.close()
+        raise HTTPException(status_code=404, detail="Paper not found.")
+
+    paper_dict = dict(paper)
+
+    if not force_regenerate:
+        cursor.execute("SELECT * FROM pyp_questions WHERE paper_id = ? ORDER BY question_number ASC", (paper_id,))
+        existing_rows = cursor.fetchall()
+        if existing_rows:
+            questions = []
+            has_stale_placeholder = False
+            for q in existing_rows:
+                qd = dict(q)
+                try:
+                    qd["options"] = json.loads(qd["options"]) if isinstance(qd["options"], str) else (qd["options"] or [])
+                except Exception:
+                    qd["options"] = []
+                if (qd.get("question_text") or "").strip() in ("", "Question") or (qd.get("correct_answer") not in qd["options"] and len(qd["options"]) > 0):
+                    has_stale_placeholder = True
+                questions.append(qd)
+            if not has_stale_placeholder:
+                conn.close()
+                return questions
+            force_regenerate = True
+
+    cursor.execute("SELECT * FROM exams WHERE id = ?", (paper_dict["exam_id"],))
+    exam_row = cursor.fetchone()
+    exam_dict = dict(exam_row) if exam_row else {"exam_name": paper_dict.get("exam_name") or "Target Exam", "education_level": "competitive"}
+
+    subject_hint = subject_override or paper_dict.get("subject_name")
+    resolved_subject, subject_topics = _resolve_subject_topics_for_paper(
+        cursor=cursor,
+        exam_id=paper_dict["exam_id"],
+        subject_hint=subject_hint,
+        title_hint=paper_dict.get("paper_name")
+    )
+
+    target_count = max(5, min(50, int(num_questions_override or paper_dict.get("total_questions") or 25)))
+    active_key = resolve_api_key(None, user)
+
+    generated = await ai_service.generate_predicted_practice_paper_content(
+        exam_name=exam_dict.get("exam_name") or "Target Examination",
+        education_level=exam_dict.get("education_level") or "competitive",
+        subject_name=resolved_subject,
+        topics=subject_topics,
+        generation_mode="full_syllabus",
+        num_questions=target_count,
+        duration_mins=int(paper_dict.get("duration_minutes") or 120),
+        api_key=active_key
+    )
+    gen_questions = generated.get("questions") or []
+
+    if force_regenerate:
+        cursor.execute("DELETE FROM pyp_questions WHERE paper_id = ?", (paper_id,))
+
+    q_records = []
+    formatted_questions = []
+    total_marks = 0.0
+    for idx, q in enumerate(gen_questions, 1):
+        q_id = "pypq_" + secrets.token_hex(6)
+        opts = q.get("options") if isinstance(q.get("options"), list) else ["Option A", "Option B", "Option C", "Option D"]
+        q_text = str(q.get("question_text") or q.get("question") or f"Concept Question #{idx}").strip()
+        raw_ca = q.get("correct_answer")
+        if isinstance(raw_ca, int) and 0 <= raw_ca < len(opts):
+            correct_ans = opts[raw_ca]
+        elif str(raw_ca).isdigit() and 0 <= int(str(raw_ca)) < len(opts):
+            correct_ans = opts[int(str(raw_ca))]
+        elif str(raw_ca) in opts:
+            correct_ans = str(raw_ca)
+        else:
+            correct_ans = opts[0]
+        marks = float(q.get("marks") or 4.0)
+        neg = float(q.get("negative_marks") if q.get("negative_marks") is not None else 1.0)
+        total_marks += marks
+        t_name = str(q.get("topic_name") or "Core Concept").replace("\u200b", "").strip()
+        s_name = str(q.get("subject_name") or resolved_subject).strip()
+        rec = (
+            q_id,
+            paper_id,
+            q.get("subject_id"),
+            q.get("unit_id"),
+            q.get("topic_id"),
+            idx,
+            q_text,
+            "single_choice",
+            json.dumps(opts),
+            correct_ans,
+            q.get("explanation", ""),
+            q.get("difficulty", "medium"),
+            marks,
+            neg,
+            t_name,
+            s_name,
+        )
+        q_records.append(rec)
+        formatted_questions.append({
+            "id": q_id,
+            "paper_id": paper_id,
+            "subject_id": q.get("subject_id"),
+            "unit_id": q.get("unit_id"),
+            "topic_id": q.get("topic_id"),
+            "question_number": idx,
+            "question_text": q_text,
+            "question_type": "single_choice",
+            "options": opts,
+            "correct_answer": correct_ans,
+            "explanation": q.get("explanation", ""),
+            "difficulty": q.get("difficulty", "medium"),
+            "marks": marks,
+            "negative_marks": neg,
+            "topic_name": t_name,
+            "subject_name": s_name,
+        })
+
+    if q_records:
+        cursor.executemany("""
+            INSERT INTO pyp_questions (
+                id, paper_id, subject_id, unit_id, topic_id, question_number,
+                question_text, question_type, options, correct_answer,
+                explanation, difficulty, marks, negative_marks, topic_name, subject_name
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """, q_records)
+        new_subject_col = resolved_subject if (subject_override or (paper_dict.get("subject_name") in (None, "", "All Subjects") and resolved_subject not in ("All Subjects", ""))) else paper_dict.get("subject_name")
+        cursor.execute(
+            "UPDATE previous_year_papers SET total_questions = ?, total_marks = ?, subject_name = ? WHERE id = ?",
+            (len(q_records), total_marks, new_subject_col or "All Subjects", paper_id)
+        )
+
+    conn.commit()
+    conn.close()
+    return formatted_questions
+
+
+async def create_previous_year_paper(req: PYPCreateRequest, user: dict = Depends(get_current_user)):
     conn = get_db()
     cursor = conn.cursor()
 
@@ -1937,7 +2167,7 @@ def create_previous_year_paper(req: PYPCreateRequest, user: dict = Depends(get_c
         req.paper_type or "official",
         req.subject or "All Subjects",
         req.duration_minutes or 120,
-        len(req.questions) if req.questions else req.total_questions,
+        len(req.questions) if req.questions else (req.total_questions or 25),
         req.total_marks or 100.0,
         req.source or "Official Examination Board",
         req.verification_status or "verified",
@@ -1974,45 +2204,60 @@ def create_previous_year_paper(req: PYPCreateRequest, user: dict = Depends(get_c
                 explanation, difficulty, marks, negative_marks, topic_name, subject_name
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """, q_records)
-
-    conn.commit()
-    conn.close()
+        conn.commit()
+        conn.close()
+    else:
+        conn.commit()
+        conn.close()
+        await ensure_pyp_questions(paper_id, user, force_regenerate=False, subject_override=req.subject)
 
     return {
         "success": True,
-        "message": f"Paper '{req.title}' created successfully.",
+        "message": f"Paper '{req.title}' created with complete syllabus questions.",
         "paper_id": paper_id
     }
 
 
-def get_pyp_paper_detail(paper_id: str, user: dict = Depends(get_current_user)):
+async def get_pyp_paper_detail(paper_id: str, user: dict = Depends(get_current_user)):
+    questions = await ensure_pyp_questions(paper_id, user, force_regenerate=False)
+
     conn = get_db()
     cursor = conn.cursor()
-
     cursor.execute("SELECT * FROM previous_year_papers WHERE id = ?", (paper_id,))
     paper = cursor.fetchone()
+    conn.close()
     if not paper:
-        conn.close()
         raise HTTPException(status_code=404, detail="Paper not found.")
 
     paper_dict = dict(paper)
     paper_dict["title"] = paper_dict["paper_name"]
-
-    cursor.execute("SELECT * FROM pyp_questions WHERE paper_id = ? ORDER BY question_number ASC", (paper_id,))
-    q_rows = cursor.fetchall()
-    conn.close()
-
-    questions = []
-    for q in q_rows:
-        qd = dict(q)
-        try:
-            qd["options"] = json.loads(qd["options"])
-        except Exception:
-            qd["options"] = []
-        questions.append(qd)
-
     paper_dict["questions"] = questions
     return {"paper": paper_dict}
+
+
+async def generate_pyp_paper_questions(
+    paper_id: str,
+    subject: Optional[str] = None,
+    num_questions: Optional[int] = None,
+    force_regenerate: bool = True,
+    user: dict = Depends(get_current_user)
+):
+    questions = await ensure_pyp_questions(
+        paper_id=paper_id,
+        user=user,
+        force_regenerate=force_regenerate,
+        subject_override=subject,
+        num_questions_override=num_questions
+    )
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute("SELECT * FROM previous_year_papers WHERE id = ?", (paper_id,))
+    paper = cursor.fetchone()
+    conn.close()
+    paper_dict = dict(paper) if paper else {"id": paper_id}
+    paper_dict["title"] = paper_dict.get("paper_name")
+    paper_dict["questions"] = questions
+    return {"success": True, "paper": paper_dict, "questions_count": len(questions)}
 
 
 def get_pyp_trend_analysis(exam_id: str, refresh: Optional[bool] = False, user: dict = Depends(get_current_user)):

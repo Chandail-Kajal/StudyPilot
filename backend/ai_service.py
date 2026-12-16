@@ -469,6 +469,170 @@ MOCK_QUESTION_BANK: Dict[str, List[Dict[str, Any]]] = {
             "correct_answer": 1,
             "explanation": "The QRS complex corresponds to rapid ventricular depolarization, triggering ventricular systole."
         }
+    ],
+    "real numbers": [
+        {
+            "question": "If HCF(a, b) = 12 and a × b = 1800, what is LCM(a, b)?",
+            "options": ["150", "120", "180", "216"],
+            "correct_answer": 0,
+            "explanation": "Using HCF(a, b) × LCM(a, b) = a × b: LCM = 1800 / 12 = 150."
+        },
+        {
+            "question": "Which of the following is an irrational number?",
+            "options": ["0.375", "√49", "3 + 2√5", "22/7"],
+            "correct_answer": 2,
+            "explanation": "Since √5 is irrational and 3, 2 are non-zero rational numbers, 3 + 2√5 is irrational."
+        }
+    ],
+    "polynomials": [
+        {
+            "question": "For the quadratic polynomial p(x) = x² - 5x + 6, what is the sum and product of its zeroes α and β?",
+            "options": ["Sum = 5, Product = 6", "Sum = -5, Product = 6", "Sum = 6, Product = 5", "Sum = 5, Product = -6"],
+            "correct_answer": 0,
+            "explanation": "For ax² + bx + c, α + β = -b/a = 5/1 = 5 and αβ = c/a = 6/1 = 6."
+        },
+        {
+            "question": "If the graph of a polynomial y = p(x) intersects the x-axis at 3 distinct points, how many zeroes does p(x) have?",
+            "options": ["2", "3", "4", "1"],
+            "correct_answer": 1,
+            "explanation": "Each distinct intersection of y = p(x) with the x-axis corresponds to a real zero, giving 3 zeroes."
+        }
+    ],
+    "linear": [
+        {
+            "question": "A pair of linear equations a₁x + b₁y + c₁ = 0 and a₂x + b₂y + c₂ = 0 represents parallel lines (no solution) when:",
+            "options": ["a₁/a₂ = b₁/b₂ ≠ c₁/c₂", "a₁/a₂ ≠ b₁/b₂", "a₁/a₂ = b₁/b₂ = c₁/c₂", "a₁a₂ + b₁b₂ = 0"],
+            "correct_answer": 0,
+            "explanation": "Equal x, y ratios with unequal constant ratio (a₁/a₂ = b₁/b₂ ≠ c₁/c₂) mean the lines have identical slope but different intercepts, so they are parallel and inconsistent."
+        }
+    ],
+    "quadratic equations": [
+        {
+            "question": "For what condition does the quadratic equation ax² + bx + c = 0 (a ≠ 0) have two equal real roots?",
+            "options": ["b² - 4ac > 0", "b² - 4ac = 0", "b² - 4ac < 0", "b = 0"],
+            "correct_answer": 1,
+            "explanation": "When the discriminant D = b² - 4ac equals 0, the quadratic formula x = (-b ± √D)/(2a) yields two equal real roots x = -b/(2a)."
+        },
+        {
+            "question": "Find the roots of x² - 7x + 12 = 0.",
+            "options": ["x = 3, 4", "x = -3, -4", "x = 2, 6", "x = 1, 12"],
+            "correct_answer": 0,
+            "explanation": "Factoring gives (x - 3)(x - 4) = 0, so x = 3 and x = 4."
+        }
+    ],
+    "arithmetic": [
+        {
+            "question": "What is the 10th term of the Arithmetic Progression: 2, 7, 12, ...?",
+            "options": ["42", "47", "52", "45"],
+            "correct_answer": 1,
+            "explanation": "Here a = 2 and common difference d = 5. Using aₙ = a + (n - 1)d: a₁₀ = 2 + 9 × 5 = 47."
+        },
+        {
+            "question": "What is the sum of the first n positive integers 1 + 2 + ... + n?",
+            "options": ["n(n + 1)/2", "n(n - 1)/2", "n²", "(n + 1)²/2"],
+            "correct_answer": 0,
+            "explanation": "Applying Sₙ = n/2 [2a + (n - 1)d] with a = 1, d = 1 yields Sₙ = n(n + 1)/2."
+        }
+    ],
+    "triangles": [
+        {
+            "question": "In △ABC, DE ∥ BC intersects AB at D and AC at E. If AD = 3 cm, DB = 6 cm, and AE = 4 cm, find EC.",
+            "options": ["6 cm", "8 cm", "9 cm", "12 cm"],
+            "correct_answer": 1,
+            "explanation": "By Basic Proportionality Theorem (Thales' Theorem), AD/DB = AE/EC -> 3/6 = 4/EC -> EC = 8 cm."
+        },
+        {
+            "question": "If the ratio of corresponding sides of two similar triangles is 3 : 5, what is the ratio of their areas?",
+            "options": ["3 : 5", "9 : 25", "27 : 125", "5 : 3"],
+            "correct_answer": 1,
+            "explanation": "The ratio of the areas of two similar triangles equals the square of the ratio of their corresponding sides: (3/5)² = 9 : 25."
+        }
+    ],
+    "coordinate": [
+        {
+            "question": "What is the distance between the points A(3, 4) and the origin O(0, 0)?",
+            "options": ["5 units", "7 units", "√7 units", "25 units"],
+            "correct_answer": 0,
+            "explanation": "Distance from origin = √(x² + y²) = √(3² + 4²) = √25 = 5 units."
+        },
+        {
+            "question": "Find the midpoint of the line segment joining P(-2, 6) and Q(4, -2).",
+            "options": ["(1, 2)", "(2, 4)", "(3, 2)", "(1, -2)"],
+            "correct_answer": 0,
+            "explanation": "Midpoint M = ((x₁ + x₂)/2, (y₁ + y₂)/2) = ((-2 + 4)/2, (6 - 2)/2) = (1, 2)."
+        }
+    ],
+    "trigonometry": [
+        {
+            "question": "What is the value of sin² 30° + cos² 30°?",
+            "options": ["0", "1/2", "1", "√3/2"],
+            "correct_answer": 2,
+            "explanation": "By the fundamental Pythagorean trigonometric identity, sin² θ + cos² θ = 1 for all angles θ."
+        },
+        {
+            "question": "If sin A = 3/5 (A acute), find tan A.",
+            "options": ["3/4", "4/3", "4/5", "5/3"],
+            "correct_answer": 0,
+            "explanation": "If opposite = 3 and hypotenuse = 5, adjacent = √(5² - 3²) = 4. Thus tan A = opposite/adjacent = 3/4."
+        }
+    ],
+    "circles": [
+        {
+            "question": "What is the angle between a tangent at point P of a circle and the radius drawn through P?",
+            "options": ["45°", "60°", "90°", "180°"],
+            "correct_answer": 2,
+            "explanation": "The tangent at any point of a circle is perpendicular (90°) to the radius through the point of contact."
+        },
+        {
+            "question": "How many tangents can be drawn to a circle from a point lying strictly outside the circle?",
+            "options": ["0", "1", "2", "Infinitely many"],
+            "correct_answer": 2,
+            "explanation": "Exactly 2 equal-length tangents can be drawn from an external point to a circle."
+        }
+    ],
+    "areas related": [
+        {
+            "question": "What is the area of a sector of a circle of radius r and central angle θ (in degrees)?",
+            "options": ["(θ / 360°) × πr²", "(θ / 180°) × 2πr", "(θ / 360°) × 2πr", "(θ / 90°) × πr²"],
+            "correct_answer": 0,
+            "explanation": "A sector subtending angle θ out of 360° covers the fraction θ/360° of total circle area πr²."
+        }
+    ],
+    "surface areas": [
+        {
+            "question": "What is the volume of a right circular cone of radius r and height h?",
+            "options": ["πr²h", "(1/3)πr²h", "(4/3)πr³", "2πrh"],
+            "correct_answer": 1,
+            "explanation": "The volume of a cone is one-third that of a cylinder of the same base radius and height: V = (1/3)πr²h."
+        },
+        {
+            "question": "What is the total surface area of a solid hemisphere of radius r?",
+            "options": ["2πr²", "3πr²", "4πr²", "(2/3)πr³"],
+            "correct_answer": 1,
+            "explanation": "Curved surface area (2πr²) plus flat circular base (πr²) equals 3πr²."
+        }
+    ],
+    "statistics": [
+        {
+            "question": "For a moderately skewed distribution, what is the empirical relationship between Mean, Median, and Mode?",
+            "options": ["3 Median = Mode + 2 Mean", "3 Mean = Mode + 2 Median", "Mode = Mean + Median", "2 Median = Mode + Mean"],
+            "correct_answer": 0,
+            "explanation": "The standard empirical relation connects the three central measures as: 3 Median = Mode + 2 Mean (or Mode = 3 Median - 2 Mean)."
+        }
+    ],
+    "probability": [
+        {
+            "question": "A fair six-sided die is rolled once. What is the probability of getting a prime number?",
+            "options": ["1/6", "1/3", "1/2", "2/3"],
+            "correct_answer": 2,
+            "explanation": "Prime outcomes among {1, 2, 3, 4, 5, 6} are {2, 3, 5} — 3 favorable outcomes out of 6, so P = 3/6 = 1/2."
+        },
+        {
+            "question": "If P(E) = 0.37 for an event E, what is P(not E)?",
+            "options": ["0.37", "0.63", "0.73", "1.37"],
+            "correct_answer": 1,
+            "explanation": "Because P(E) + P(not E) = 1, P(not E) = 1 - 0.37 = 0.63."
+        }
     ]
 }
 
@@ -620,6 +784,7 @@ def generate_heuristic_question(
     normalized = topic_name.strip().lower()
 
     # 1. First attempt to pull unused curated questions from MOCK_QUESTION_BANK
+    subj_norm = (subject_name or "").strip().lower()
     for key, q_list in MOCK_QUESTION_BANK.items():
         if key in normalized or normalized in key:
             available = [q for q in q_list if q["question"] not in used_questions]
@@ -636,6 +801,28 @@ def generate_heuristic_question(
                     "explanation": q["explanation"],
                     "difficulty": "medium"
                 }
+
+    # If topic looks mathematical or subject is Math/Mathematics, also check math keys round-robin
+    if "math" in subj_norm:
+        math_keys = [
+            "real numbers", "polynomials", "linear", "quadratic equations", "arithmetic",
+            "triangles", "coordinate", "trigonometry", "circles", "areas related",
+            "surface areas", "statistics", "probability"
+        ]
+        math_pool = [q for k in math_keys for q in MOCK_QUESTION_BANK.get(k, []) if q["question"] not in used_questions]
+        if math_pool:
+            q = math_pool[question_index % len(math_pool)]
+            used_questions.add(q["question"])
+            return {
+                "id": "q_" + secrets.token_hex(4),
+                "topic": topic_name,
+                "subject": subject_name,
+                "question": q["question"],
+                "options": q["options"],
+                "correct_answer": q["correct_answer"],
+                "explanation": q["explanation"],
+                "difficulty": "medium"
+            }
 
     # 2. Rich Procedural Generator with 21 Archetypes
     archetypes = [
@@ -3064,90 +3251,218 @@ async def generate_predicted_practice_paper_content(
     }
     title = mode_titles.get(mode, f"AI Predicted Practice Paper — {exam_name}")
 
-    # Gather priority topics based on mode
-    priority_topics = []
-    if mode == "weak_areas" and user_weak_topics:
-        priority_topics = user_weak_topics[:q_count]
-    elif mode == "high_priority":
-        priority_topics = [t["topic_name"] for t in trend_data if t.get("frequency_category") in ["high", "moderate"]][:q_count]
-
-    if not priority_topics:
-        # Fallback to general topics across syllabus
-        for s in syllabus:
-            s_name = s.get("subject_name") or s.get("name") or "Subject"
-            for u in s.get("units", []):
+    # Gather priority topics based on mode + support flat topic rows OR nested syllabus dicts
+    flat_topics: List[Dict[str, Any]] = []
+    for item in syllabus:
+        if not isinstance(item, dict):
+            continue
+        if "units" in item and isinstance(item.get("units"), list):
+            s_name = item.get("subject_name") or item.get("name") or "Subject"
+            s_id = item.get("subject_id") or item.get("id")
+            for u in item.get("units", []):
                 for c in u.get("chapters", []):
                     for t in c.get("topics", []):
-                        priority_topics.append(t.get("topic_name") or t.get("name") or "Topic")
+                        flat_topics.append({
+                            "id": t.get("id") or t.get("topic_id"),
+                            "topic_name": t.get("topic_name") or t.get("name") or "Topic",
+                            "subject_name": t.get("subject_name") or s_name,
+                            "subject_id": t.get("subject_id") or s_id,
+                            "unit_id": t.get("unit_id") or u.get("id"),
+                        })
+        elif item.get("topic_name") or item.get("name"):
+            flat_topics.append({
+                "id": item.get("id") or item.get("topic_id"),
+                "topic_name": item.get("topic_name") or item.get("name") or "Topic",
+                "subject_name": item.get("subject_name") or "Core Syllabus",
+                "subject_id": item.get("subject_id"),
+                "unit_id": item.get("unit_id"),
+            })
 
-    if not priority_topics:
-        priority_topics = [f"{exam_name} Core Concept {i+1}" for i in range(q_count)]
+    target_subj_clean = (subject_name or "").strip()
+    is_all_subjects = not target_subj_clean or target_subj_clean.lower() in ("all", "all subjects", "general")
+    if not is_all_subjects and flat_topics:
+        subj_lower = target_subj_clean.lower()
+        subj_matched = [
+            t for t in flat_topics
+            if (t.get("subject_name") or "").lower() == subj_lower
+            or subj_lower in (t.get("subject_name") or "").lower()
+            or (t.get("subject_name") or "").lower() in subj_lower
+        ]
+        if subj_matched:
+            flat_topics = subj_matched
+
+    priority_topic_dicts: List[Dict[str, Any]] = []
+    if mode == "weak_areas" and user_weak_topics:
+        weak_set = {w.lower() for w in user_weak_topics}
+        priority_topic_dicts = [t for t in flat_topics if (t.get("topic_name") or "").lower() in weak_set]
+    elif mode == "high_priority" and trend_data:
+        high_names = {
+            (t.get("topic_name") or "").lower()
+            for t in trend_data
+            if t.get("frequency_category") in ["high", "moderate", "high_historical_frequency", "weak_spot"]
+        }
+        priority_topic_dicts = [t for t in flat_topics if (t.get("topic_name") or "").lower() in high_names]
+
+    if not priority_topic_dicts:
+        priority_topic_dicts = flat_topics
+
+    if not priority_topic_dicts:
+        fallback_subj = target_subj_clean if not is_all_subjects else f"{exam_name}"
+        priority_topic_dicts = [
+            {
+                "id": None,
+                "topic_name": f"{fallback_subj} Syllabus Concept {i+1}",
+                "subject_name": fallback_subj,
+                "subject_id": None,
+                "unit_id": None,
+            }
+            for i in range(q_count)
+        ]
+
+    # Sample evenly across the entire subject syllabus so all units/topics are covered
+    sampled_topics: List[Dict[str, Any]] = []
+    if len(priority_topic_dicts) <= q_count:
+        sampled_topics = list(priority_topic_dicts)
+    else:
+        step = len(priority_topic_dicts) / float(q_count)
+        for idx in range(q_count):
+            sampled_topics.append(priority_topic_dicts[min(len(priority_topic_dicts) - 1, int(idx * step))])
+
+    effective_subject_label = target_subj_clean if not is_all_subjects else "Complete Exam Syllabus"
+    if len({(t.get("subject_name") or "") for t in sampled_topics if t.get("subject_name")}) == 1:
+        only_subj = sampled_topics[0].get("subject_name")
+        if only_subj:
+            effective_subject_label = only_subj
 
     # Generate questions using LLM or heuristic generator
     system_instruction = (
-        f"You are StudyPilot's Examination Prediction Engine. "
-        f"Generate a balanced {q_count}-question predicted paper for {exam_name} at {level_name} level. "
-        f"Mode: {mode}. Return ONLY a JSON list of questions."
+        f"You are StudyPilot's Examination Question Paper Engine. "
+        f"Generate a complete, well-distributed {q_count}-question syllabus paper for '{effective_subject_label}' in {exam_name} ({level_name}). "
+        f"Mode: {mode}. Every question must have 4 distinct choices, an exact matching 'correct_answer', and a clear step-by-step explanation. "
+        f"Return ONLY a valid JSON array."
     )
 
+    topic_lines = [t.get("topic_name", "") for t in sampled_topics[:min(len(sampled_topics), 50)]]
     prompt = f"""
-    Create {q_count} questions for predicted practice paper:
-    Exam: "{exam_name}"
-    Level: "{level_name}"
-    Mode: "{mode}"
-    Target Topics: {priority_topics[:15]}
+    Create {q_count} distinct multiple-choice questions covering the complete syllabus of "{effective_subject_label}" for "{exam_name}" ({level_name}):
+    Generation Mode: "{mode}"
+    Topics across complete syllabus ({len(topic_lines)} topics): {json.dumps(topic_lines)}
 
-    Return ONLY a JSON array with objects matching:
+    Distribute questions evenly across ALL provided topics so every part of the syllabus is tested.
+    Return ONLY a JSON array of {q_count} objects matching:
     [
         {{
             "id": "pred_q_1",
-            "question_text": "High-yield examination style question...",
+            "question_text": "Clear, conceptual or numerical examination question...",
             "options": ["Option A", "Option B", "Option C", "Option D"],
             "correct_answer": "Option B",
             "correct_index": 1,
-            "explanation": "Thorough step-by-step solution...",
-            "topic_name": "Topic from target list",
-            "subject_name": "Subject Name",
-            "marks": 2.0,
-            "negative_marks": 0.5,
-            "difficulty": "exam_level"
+            "explanation": "Step-by-step explanation of why Option B is correct...",
+            "topic_name": "Exact topic from the list above",
+            "subject_name": "{effective_subject_label}",
+            "marks": 4.0,
+            "negative_marks": 1.0,
+            "difficulty": "medium"
         }}
     ]
     """
 
     llm_output = await call_llm(prompt, api_key=api_key, system_instruction=system_instruction, json_mode=True)
-    questions = []
+    raw_questions = []
     if llm_output:
         try:
             parsed = extract_clean_json(llm_output)
             if isinstance(parsed, dict):
                 parsed = parsed.get("questions") or parsed.get("items") or parsed
             if isinstance(parsed, list) and len(parsed) > 0:
-                questions = parsed
+                raw_questions = parsed
         except Exception:
             pass
 
-    if not questions:
-        # Heuristic Generator
-        used_qs = set()
-        for i in range(q_count):
-            t_name = priority_topics[i % len(priority_topics)]
-            q = generate_heuristic_question(
-                topic_name=t_name,
-                subject_name="General",
-                question_index=i + 1,
-                total_requested=q_count,
-                used_questions=used_qs,
-                difficulty="moderate"
-            )
-            q["id"] = f"pred_q_{i+1}_{secrets.token_hex(2)}"
-            q["topic_name"] = t_name
-            q["subject_name"] = "Core Syllabus"
-            q["marks"] = 2.0
-            q["negative_marks"] = 0.5
-            questions.append(q)
+    questions: List[Dict[str, Any]] = []
+    topic_lookup = {(t.get("topic_name") or "").lower(): t for t in priority_topic_dicts}
 
-    total_marks = sum(q.get("marks", 2.0) for q in questions)
+    for idx, rq in enumerate(raw_questions[:q_count]):
+        if not isinstance(rq, dict):
+            continue
+        q_text = str(rq.get("question_text") or rq.get("question") or "").strip()
+        opts = rq.get("options") if isinstance(rq.get("options"), list) else []
+        opts = [str(o).strip() for o in opts if str(o).strip()]
+        if not q_text or len(opts) < 2:
+            continue
+        while len(opts) < 4:
+            opts.append(f"Option {chr(65 + len(opts))}")
+        opts = opts[:4]
+
+        correct_ans = str(rq.get("correct_answer") or "").strip()
+        if correct_ans not in opts:
+            ci = rq.get("correct_index")
+            if isinstance(ci, int) and 0 <= ci < len(opts):
+                correct_ans = opts[ci]
+            elif len(correct_ans) == 1 and correct_ans.upper() in ("A", "B", "C", "D"):
+                correct_ans = opts[ord(correct_ans.upper()) - 65]
+            else:
+                correct_ans = opts[0]
+
+        t_ref = topic_lookup.get(str(rq.get("topic_name") or "").lower()) or sampled_topics[idx % len(sampled_topics)]
+        questions.append({
+            "id": rq.get("id") or f"pred_q_{idx+1}_{secrets.token_hex(2)}",
+            "question_text": q_text,
+            "options": opts,
+            "correct_answer": correct_ans,
+            "explanation": str(rq.get("explanation") or f"Key principle from {t_ref.get('topic_name')}."),
+            "topic_name": rq.get("topic_name") or t_ref.get("topic_name") or effective_subject_label,
+            "subject_name": rq.get("subject_name") or t_ref.get("subject_name") or effective_subject_label,
+            "topic_id": t_ref.get("id"),
+            "subject_id": t_ref.get("subject_id"),
+            "unit_id": t_ref.get("unit_id"),
+            "difficulty": rq.get("difficulty") or "medium",
+            "marks": float(rq.get("marks") or 4.0),
+            "negative_marks": float(rq.get("negative_marks") if rq.get("negative_marks") is not None else 1.0),
+        })
+
+    # Top up to q_count if LLM returned fewer questions or was unavailable
+    used_qs = {q["question_text"] for q in questions}
+    while len(questions) < q_count:
+        i = len(questions)
+        t_ref = sampled_topics[i % len(sampled_topics)]
+        t_name = t_ref.get("topic_name") or effective_subject_label
+        s_name = t_ref.get("subject_name") or effective_subject_label
+        hq = generate_heuristic_question(
+            topic_name=t_name,
+            subject_name=s_name,
+            question_index=i + 1,
+            total_requested=q_count,
+            used_questions=used_qs,
+            difficulty="moderate"
+        )
+        opts = hq.get("options") if isinstance(hq.get("options"), list) else ["Option A", "Option B", "Option C", "Option D"]
+        raw_ca = hq.get("correct_answer")
+        if isinstance(raw_ca, int) and 0 <= raw_ca < len(opts):
+            resolved_ca = opts[raw_ca]
+        elif str(raw_ca).isdigit() and 0 <= int(str(raw_ca)) < len(opts):
+            resolved_ca = opts[int(str(raw_ca))]
+        elif str(raw_ca) in opts:
+            resolved_ca = str(raw_ca)
+        else:
+            resolved_ca = opts[0]
+        q_text_resolved = str(hq.get("question_text") or hq.get("question") or f"Core Syllabus Concept #{i+1} in {t_name}").strip()
+        used_qs.add(q_text_resolved)
+        hq["id"] = f"pred_q_{i+1}_{secrets.token_hex(2)}"
+        hq["question_text"] = q_text_resolved
+        hq["question"] = q_text_resolved
+        hq["options"] = opts
+        hq["correct_answer"] = resolved_ca
+        hq["topic_name"] = t_name
+        hq["subject_name"] = s_name
+        hq["topic_id"] = t_ref.get("id")
+        hq["subject_id"] = t_ref.get("subject_id")
+        hq["unit_id"] = t_ref.get("unit_id")
+        hq["marks"] = 4.0
+        hq["negative_marks"] = 1.0
+        questions.append(hq)
+
+    total_marks = sum(q.get("marks", 4.0) for q in questions)
 
     return {
         "id": f"pred_{secrets.token_hex(6)}",

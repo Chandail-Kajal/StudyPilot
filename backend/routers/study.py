@@ -1,4 +1,4 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Body
 
 from routers.common import *
 from schemas import *
@@ -126,13 +126,29 @@ def get_previous_year_papers(
 
 
 @router.post("/api/pyp/papers")
-def create_previous_year_paper(req: PYPCreateRequest, user: dict = Depends(get_current_user)):
-    return study_service.create_previous_year_paper(req, user)
+async def create_previous_year_paper(req: PYPCreateRequest, user: dict = Depends(get_current_user)):
+    return await study_service.create_previous_year_paper(req, user)
 
 
 @router.get("/api/pyp/papers/detail/{paper_id}")
-def get_pyp_paper_detail(paper_id: str, user: dict = Depends(get_current_user)):
-    return study_service.get_pyp_paper_detail(paper_id, user)
+async def get_pyp_paper_detail(paper_id: str, user: dict = Depends(get_current_user)):
+    return await study_service.get_pyp_paper_detail(paper_id, user)
+
+
+@router.post("/api/pyp/papers/{paper_id}/generate-questions")
+async def generate_pyp_paper_questions(
+    paper_id: str,
+    payload: Optional[Dict[str, Any]] = Body(default=None),
+    user: dict = Depends(get_current_user)
+):
+    body = payload or {}
+    return await study_service.generate_pyp_paper_questions(
+        paper_id=paper_id,
+        subject=body.get("subject"),
+        num_questions=body.get("num_questions"),
+        force_regenerate=bool(body.get("force_regenerate", True)),
+        user=user
+    )
 
 
 @router.get("/api/pyp/trends/{exam_id}")

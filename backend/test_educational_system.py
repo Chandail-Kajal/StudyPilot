@@ -11,6 +11,7 @@ Verifies:
 
 import sys
 import os
+import asyncio
 import secrets
 from datetime import datetime, timedelta
 import unittest
@@ -31,6 +32,7 @@ from services.study_service import (
     _schedule_exam_tasks_with_two_revisions,
     _build_timetable_summary,
     get_study_plan,
+    get_pyp_paper_detail,
 )
 from database import get_db
 
@@ -372,6 +374,83 @@ class TestTwoRevisionAndMissedRescheduleContract(unittest.TestCase):
             c2.execute("DELETE FROM exams WHERE id = ?", (exam_id,))
             clean_conn.commit()
             clean_conn.close()
+
+
+class TestSubjectSyllabusPaperGeneration(unittest.TestCase):
+    def test_auto_generates_complete_subject_syllabus_questions(self):
+        conn = get_db()
+        cursor = conn.cursor()
+        cursor.execute("SELECT id FROM users LIMIT 1")
+        user_row = cursor.fetchone()
+        user_id = user_row["id"] if user_row else "user_default"
+        user = {"id": user_id}
+
+        exam_id = f"exam_pyp_{secrets.token_hex(4)}"
+        math_id = f"subj_m_{secrets.token_hex(4)}"
+        hist_id = f"subj_h_{secrets.token_hex(4)}"
+        paper_id = f"pyp_m_{secrets.token_hex(4)}"
+        now_str = datetime.now().isoformat()
+        math_topics = ["Real Numbers", "Polynomials", "Quadratic Equations", "Trigonometry", "Probability"]
+        topic_ids = []
+
+        try:
+            cursor.execute(
+                "INSERT INTO exams (id, user_id, exam_name, exam_date, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+                (exam_id, user_id, "Class 10 PYP Exam", "2027-03-10", now_str, now_str)
+            )
+            cursor.execute(
+                "INSERT INTO subjects (id, exam_id, subject_name, display_order, created_at) VALUES (?, ?, ?, 1, ?)",
+                (math_id, exam_id, "Mathematics", now_str)
+            )
+            cursor.execute(
+                "INSERT INTO subjects (id, exam_id, subject_name, display_order, created_at) VALUES (?, ?, ?, 2, ?)",
+                (hist_id, exam_id, "History", now_str)
+            )
+            for idx, tn in enumerate(math_topics, 1):
+                tid = f"top_m_{idx}_{secrets.token_hex(3)}"
+                topic_ids.append(tid)
+                cursor.execute(
+                    "INSERT INTO topics (id, subject_id, topic_name, difficulty, importance, display_order, created_at, updated_at) VALUES (?, ?, ?, 'medium', 'high', ?, ?, ?)",
+                    (tid, math_id, tn, idx, now_str, now_str)
+                )
+            h_tid = f"top_h_{secrets.token_hex(3)}"
+            topic_ids.append(h_tid)
+            cursor.execute(
+                "INSERT INTO topics (id, subject_id, topic_name, difficulty, importance, display_order, created_at, updated_at) VALUES (?, ?, ?, 'easy', 'medium', 1, ?, ?)",
+                (h_tid, hist_id, "World War I", now_str, now_str)
+            )
+            cursor.execute("""
+                INSERT INTO previous_year_papers (
+                    id, exam_id, exam_name, year, paper_name, paper_type,
+                    subject_name, duration_minutes, total_questions, total_marks,
+                    source, verification_status, created_at
+                ) VALUES (?, ?, 'Class 10 PYP Exam', 2023, 'math', 'official', 'All Subjects', 120, 10, 40.0, 'Board', 'verified', ?)
+            """, (paper_id, exam_id, now_str))
+            conn.commit()
+            conn.close()
+
+            res = asyncio.run(get_pyp_paper_detail(paper_id=paper_id, user=user))
+            paper = res["paper"]
+            questions = paper["questions"]
+            self.assertEqual(len(questions), 10)
+            self.assertEqual(paper["subject_name"], "Mathematics")
+            for q in questions:
+                self.assertEqual(q["subject_name"], "Mathematics")
+                self.assertNotEqual(q["question_text"], "Question")
+                self.assertGreater(len(q["question_text"]), 15)
+                self.assertIn(q["correct_answer"], q["options"])
+                self.assertNotEqual(q["topic_name"], "World War I")
+        finally:
+            c_clean = get_db()
+            c2 = c_clean.cursor()
+            c2.execute("DELETE FROM pyp_questions WHERE paper_id = ?", (paper_id,))
+            c2.execute("DELETE FROM previous_year_papers WHERE id = ?", (paper_id,))
+            for tid in topic_ids:
+                c2.execute("DELETE FROM topics WHERE id = ?", (tid,))
+            c2.execute("DELETE FROM subjects WHERE id IN (?, ?)", (math_id, hist_id))
+            c2.execute("DELETE FROM exams WHERE id = ?", (exam_id,))
+            c_clean.commit()
+            c_clean.close()
 
 
 if __name__ == "__main__":

@@ -21,10 +21,12 @@ export const PreviousYearPapersView: React.FC<PreviousYearPapersViewProps> = ({
   onLaunchPaperTest
 }) => {
   const [papers, setPapers] = useState<any[]>([]);
+  const [examSubjects, setExamSubjects] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const [selectedPaper, setSelectedPaper] = useState<any | null>(null);
   const [viewDetailModal, setViewDetailModal] = useState(false);
   const [detailLoading, setDetailLoading] = useState(false);
+  const [regeneratingId, setRegeneratingId] = useState<string | null>(null);
 
   // Filters
   const [searchQuery, setSearchQuery] = useState('');
@@ -36,11 +38,43 @@ export const PreviousYearPapersView: React.FC<PreviousYearPapersViewProps> = ({
   const [showUploadModal, setShowUploadModal] = useState(false);
   const [uploadTitle, setUploadTitle] = useState('');
   const [uploadYear, setUploadYear] = useState<number>(2023);
-  const [uploadSubject, setUploadSubject] = useState('');
+  const [uploadSubject, setUploadSubject] = useState('All Subjects');
   const [uploadSource, setUploadSource] = useState('Official Examination Board');
   const [uploadPaperType, setUploadPaperType] = useState('official');
   const [uploadDuration, setUploadDuration] = useState<number>(120);
   const [uploadQuestionsCount, setUploadQuestionsCount] = useState<number>(25);
+  const [creatingPaper, setCreatingPaper] = useState(false);
+
+  // Quick Subject Syllabus Paper Generator Modal
+  const [showGenSubjectModal, setShowGenSubjectModal] = useState(false);
+  const [genSubject, setGenSubject] = useState('');
+  const [genNumQuestions, setGenNumQuestions] = useState<number>(25);
+  const [genDuration, setGenDuration] = useState<number>(90);
+  const [generatingPaper, setGeneratingPaper] = useState(false);
+
+  // Interactive Attempt Mode (CBT Simulation) state
+  const [attemptPaper, setAttemptPaper] = useState<any | null>(null);
+  const [attemptLoadingId, setAttemptLoadingId] = useState<string | null>(null);
+  const [currentQIdx, setCurrentQIdx] = useState<number>(0);
+  const [attemptAnswers, setAttemptAnswers] = useState<Record<string, string>>({});
+  const [flaggedIds, setFlaggedIds] = useState<Set<string>>(new Set());
+  const [timeLeftSecs, setTimeLeftSecs] = useState<number>(0);
+  const [attemptResult, setAttemptResult] = useState<any | null>(null);
+
+  const loadSubjects = async () => {
+    if (!token || !activeExam) return;
+    try {
+      const res = await api.getSyllabusHierarchy(token, activeExam.id);
+      const list = (res.subjects || []).map((s: any) => s.subject_name).filter(Boolean);
+      const unique = Array.from(new Set<string>(list));
+      setExamSubjects(unique);
+      if (unique.length > 0 && !genSubject) {
+        setGenSubject(unique[0]);
+      }
+    } catch {
+      setExamSubjects([]);
+    }
+  };
 
   const loadPapers = async () => {
     if (!token || !activeExam) return;
@@ -64,6 +98,21 @@ export const PreviousYearPapersView: React.FC<PreviousYearPapersViewProps> = ({
     loadPapers();
   }, [token, activeExam, selectedYear, selectedType, selectedVerification]);
 
+  useEffect(() => {
+    loadSubjects();
+  }, [token, activeExam?.id]);
+
+  // Timer tick when attempting a paper
+  useEffect(() => {
+    if (!attemptPaper || attemptResult) return;
+    if (timeLeftSecs <= 0) {
+      handleSubmitAttempt();
+      return;
+    }
+    const timer = setTimeout(() => setTimeLeftSecs(prev => prev - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [attemptPaper, attemptResult, timeLeftSecs]);
+
   const handleOpenDetail = async (paperId: string) => {
     if (!token) return;
     setDetailLoading(true);
@@ -71,6 +120,7 @@ export const PreviousYearPapersView: React.FC<PreviousYearPapersViewProps> = ({
     try {
       const res = await api.getPreviousYearPaperDetail(token, paperId);
       setSelectedPaper(res.paper);
+      loadPapers();
     } catch (e: any) {
       showToast(e.message || 'Failed to load paper questions');
       setViewDetailModal(false);
@@ -79,10 +129,104 @@ export const PreviousYearPapersView: React.FC<PreviousYearPapersViewProps> = ({
     }
   };
 
+  const handleRegenerateQuestions = async (paper: any) => {
+    if (!token || !paper?.id) return;
+    setRegeneratingId(paper.id);
+    try {
+      const res = await api.generatePypPaperQuestions(token, paper.id, {
+        subject: paper.subject_name && paper.subject_name !== 'All Subjects' ? paper.subject_name : paper.title || paper.paper_name,
+        num_questions: paper.total_questions || 25,
+        force_regenerate: true
+      });
+      setSelectedPaper(res.paper);
+      showToast(`Generated ${res.questions_count || res.paper?.questions?.length || 0} complete syllabus questions!`);
+      loadPapers();
+    } catch (e: any) {
+      showToast(e.message || 'Failed to regenerate questions');
+    } finally {
+      setRegeneratingId(null);
+    }
+  };
+
+  const handleStartAttempt = async (paper: any) => {
+    if (!token) return;
+    setAttemptLoadingId(paper.id);
+    try {
+      const res = await api.getPreviousYearPaperDetail(token, paper.id);
+      const fullPaper = res.paper;
+      if (!fullPaper?.questions || fullPaper.questions.length === 0) {
+        showToast('Could not generate questions for this subject yet.');
+        return;
+      }
+      setViewDetailModal(false);
+      setAttemptPaper(fullPaper);
+      setAttemptAnswers({});
+      setFlaggedIds(new Set());
+      setCurrentQIdx(0);
+      setAttemptResult(null);
+      setTimeLeftSecs((fullPaper.duration_minutes || 90) * 60);
+      if (onLaunchPaperTest) {
+        onLaunchPaperTest(fullPaper, 'timed');
+      }
+      loadPapers();
+    } catch (e: any) {
+      showToast(e.message || 'Failed to load paper questions for attempt');
+    } finally {
+      setAttemptLoadingId(null);
+    }
+  };
+
+  const handleSubmitAttempt = () => {
+    if (!attemptPaper) return;
+    const questions = attemptPaper.questions || [];
+    let correct = 0;
+    let incorrect = 0;
+    let unanswered = 0;
+    let score = 0;
+    let maxMarks = 0;
+    const weakTopics = new Set<string>();
+    const breakdown: any[] = [];
+
+    questions.forEach((q: any, idx: number) => {
+      const qKey = q.id || String(idx);
+      const chosen = attemptAnswers[qKey];
+      const marks = Number(q.marks || 4);
+      const neg = Number(q.negative_marks ?? 1);
+      maxMarks += marks;
+
+      if (!chosen) {
+        unanswered++;
+        breakdown.push({ ...q, chosen: null, is_correct: null, marks_awarded: 0 });
+      } else if (chosen === q.correct_answer) {
+        correct++;
+        score += marks;
+        breakdown.push({ ...q, chosen, is_correct: true, marks_awarded: marks });
+      } else {
+        incorrect++;
+        score -= neg;
+        if (q.topic_name) weakTopics.add(q.topic_name);
+        breakdown.push({ ...q, chosen, is_correct: false, marks_awarded: -neg });
+      }
+    });
+
+    const pct = maxMarks > 0 ? Math.max(0, Math.round((score / maxMarks) * 100)) : 0;
+    setAttemptResult({
+      correct,
+      incorrect,
+      unanswered,
+      total_questions: questions.length,
+      score: Math.max(0, Math.round(score * 10) / 10),
+      max_marks: maxMarks,
+      percentage: pct,
+      weak_topics: Array.from(weakTopics),
+      breakdown
+    });
+  };
+
   const handleCreatePaper = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!token || !activeExam || !uploadTitle.trim()) return;
-
+    setCreatingPaper(true);
     try {
       await api.createPreviousYearPaper(token, {
         exam_id: activeExam.id,
@@ -95,12 +239,43 @@ export const PreviousYearPapersView: React.FC<PreviousYearPapersViewProps> = ({
         source: uploadSource.trim(),
         verification_status: 'verified'
       });
-      showToast(`Paper '${uploadTitle}' registered in library.`);
+      showToast(`Paper '${uploadTitle}' added with full-syllabus questions!`);
       setShowUploadModal(false);
       setUploadTitle('');
       loadPapers();
     } catch (e: any) {
       showToast(e.message || 'Failed to add paper');
+    } finally {
+      setCreatingPaper(false);
+    }
+  };
+
+  const handleGenerateSubjectPaper = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!token || !activeExam || !genSubject.trim()) return;
+    setGeneratingPaper(true);
+    try {
+      const subj = genSubject.trim();
+      const createRes = await api.createPreviousYearPaper(token, {
+        exam_id: activeExam.id,
+        title: `${subj} — Complete Syllabus Paper`,
+        year: new Date().getFullYear(),
+        subject: subj,
+        paper_type: 'practice',
+        duration_minutes: genDuration,
+        total_questions: genNumQuestions,
+        source: `${activeExam.exam_name} Complete Syllabus`,
+        verification_status: 'verified'
+      });
+      setShowGenSubjectModal(false);
+      await loadPapers();
+      if (createRes.paper_id) {
+        await handleStartAttempt({ id: createRes.paper_id, title: `${subj} — Complete Syllabus Paper` });
+      }
+    } catch (e: any) {
+      showToast(e.message || 'Failed to generate complete syllabus paper');
+    } finally {
+      setGeneratingPaper(false);
     }
   };
 
@@ -132,6 +307,248 @@ export const PreviousYearPapersView: React.FC<PreviousYearPapersViewProps> = ({
     );
   });
 
+  // ACTIVE INTERACTIVE CBT PAPER ATTEMPT MODE
+  if (attemptPaper) {
+    const questions = attemptPaper.questions || [];
+    const padNum = (n: number) => String(n).padStart(2, '0');
+    const timerStr = `${padNum(Math.floor(timeLeftSecs / 3600))}:${padNum(Math.floor((timeLeftSecs % 3600) / 60))}:${padNum(timeLeftSecs % 60)}`;
+
+    if (attemptResult) {
+      return (
+        <div className="view-container" style={{ padding: '24px', maxWidth: '1040px', margin: '0 auto' }}>
+          <div className="card" style={{ padding: '24px', marginBottom: '20px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', marginBottom: '16px' }}>
+              <div>
+                <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--accent)', textTransform: 'uppercase' }}>
+                  Completed Syllabus Paper Scorecard
+                </div>
+                <h1 style={{ margin: '4px 0 0', fontSize: '22px', fontWeight: 800 }}>
+                  {attemptPaper.title || attemptPaper.paper_name} ({attemptPaper.subject_name || 'Complete Syllabus'})
+                </h1>
+              </div>
+              <button className="btn primary" onClick={() => setAttemptPaper(null)}>
+                &larr; Back to Papers Library
+              </button>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 160px), 1fr))', gap: '12px', marginBottom: '16px' }}>
+              <div style={{ padding: '14px', borderRadius: '10px', background: 'var(--surface2)', border: '1px solid var(--line)' }}>
+                <div style={{ fontSize: '11px', color: 'var(--muted)', fontWeight: 700 }}>SCORE</div>
+                <div style={{ fontSize: '24px', fontWeight: 800, color: 'var(--accent)' }}>{attemptResult.score} / {attemptResult.max_marks}</div>
+              </div>
+              <div style={{ padding: '14px', borderRadius: '10px', background: 'var(--surface2)', border: '1px solid var(--line)' }}>
+                <div style={{ fontSize: '11px', color: 'var(--muted)', fontWeight: 700 }}>ACCURACY</div>
+                <div style={{ fontSize: '24px', fontWeight: 800, color: 'var(--good)' }}>{attemptResult.percentage}%</div>
+              </div>
+              <div style={{ padding: '14px', borderRadius: '10px', background: 'var(--surface2)', border: '1px solid var(--line)' }}>
+                <div style={{ fontSize: '11px', color: 'var(--muted)', fontWeight: 700 }}>CORRECT</div>
+                <div style={{ fontSize: '24px', fontWeight: 800, color: 'var(--good)' }}>{attemptResult.correct} / {attemptResult.total_questions}</div>
+              </div>
+              <div style={{ padding: '14px', borderRadius: '10px', background: 'var(--surface2)', border: '1px solid var(--line)' }}>
+                <div style={{ fontSize: '11px', color: 'var(--muted)', fontWeight: 700 }}>WRONG / SKIPPED</div>
+                <div style={{ fontSize: '24px', fontWeight: 800, color: 'var(--crit)' }}>{attemptResult.incorrect} / {attemptResult.unanswered}</div>
+              </div>
+            </div>
+
+            {attemptResult.weak_topics.length > 0 && (
+              <div style={{ padding: '10px 14px', borderRadius: '8px', background: 'rgba(245, 158, 11, 0.12)', fontSize: '13px', color: 'var(--ink)' }}>
+                <strong>Topics to Revise:</strong> {attemptResult.weak_topics.join(' · ')}
+              </div>
+            )}
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+            {attemptResult.breakdown.map((q: any, idx: number) => (
+              <div key={q.id || idx} className="card" style={{ padding: '18px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', marginBottom: '8px' }}>
+                  <span className="badge" style={{ fontSize: '11px' }}>Question {q.question_number || idx + 1} · {q.topic_name}</span>
+                  <span style={{
+                    fontSize: '12px',
+                    fontWeight: 700,
+                    color: q.is_correct === true ? 'var(--good)' : q.is_correct === false ? 'var(--crit)' : 'var(--muted)'
+                  }}>
+                    {q.is_correct === true ? `✓ Correct (+${q.marks_awarded})` : q.is_correct === false ? `✗ Wrong (${q.marks_awarded})` : '• Unanswered (0)'}
+                  </span>
+                </div>
+                <div style={{ fontWeight: 700, fontSize: '14px', marginBottom: '10px', color: 'var(--ink)' }}>
+                  {q.question_text}
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginBottom: '10px' }}>
+                  {(q.options || []).map((opt: string, oi: number) => {
+                    const isAns = opt === q.correct_answer;
+                    const isChosen = opt === q.chosen;
+                    return (
+                      <div
+                        key={oi}
+                        style={{
+                          padding: '8px 12px',
+                          borderRadius: '8px',
+                          fontSize: '13px',
+                          background: isAns ? 'rgba(27, 133, 83, 0.12)' : isChosen ? 'rgba(220, 38, 38, 0.1)' : 'var(--surface2)',
+                          border: isAns ? '1px solid var(--good)' : isChosen ? '1px solid var(--crit)' : '1px solid var(--line)'
+                        }}
+                      >
+                        <strong>{String.fromCharCode(65 + oi)}.</strong> {opt}
+                        {isAns && <span style={{ float: 'right', color: 'var(--good)', fontWeight: 700, fontSize: '11px' }}>✓ Answer Key</span>}
+                        {isChosen && !isAns && <span style={{ float: 'right', color: 'var(--crit)', fontWeight: 700, fontSize: '11px' }}>Your Choice</span>}
+                      </div>
+                    );
+                  })}
+                </div>
+                {q.explanation && (
+                  <div style={{ fontSize: '12.5px', color: 'var(--muted)', background: 'var(--surface2)', padding: '10px 12px', borderRadius: '8px' }}>
+                    <strong>Explanation:</strong> {q.explanation}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      );
+    }
+
+    const currQ = questions[currentQIdx];
+    const currKey = currQ ? (currQ.id || String(currentQIdx)) : '';
+    const isFlagged = currQ ? flaggedIds.has(currKey) : false;
+
+    return (
+      <div className="view-container" style={{ padding: '20px', maxWidth: '1240px', margin: '0 auto' }}>
+        <div className="card" style={{ padding: '14px 20px', marginBottom: '18px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
+          <div>
+            <h2 style={{ margin: 0, fontSize: '18px', fontWeight: 800 }}>{attemptPaper.title || attemptPaper.paper_name}</h2>
+            <div style={{ fontSize: '12px', color: 'var(--muted)', marginTop: '2px' }}>
+              Subject: <strong>{attemptPaper.subject_name || 'Complete Syllabus'}</strong> &middot; Question {currentQIdx + 1} of {questions.length}
+            </div>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '7px 12px', borderRadius: '8px', background: 'var(--surface2)', border: '1px solid var(--line)', fontWeight: 700, fontSize: '14px' }}>
+              <Icon name="clock" size={15} /> {timerStr}
+            </div>
+            <button className="btn sm secondary" onClick={() => setAttemptPaper(null)}>Exit</button>
+            <button className="btn sm primary" onClick={handleSubmitAttempt}>Submit Paper</button>
+          </div>
+        </div>
+
+        <div className="responsive-split-aside-300" style={{ gap: '18px', alignItems: 'start' }}>
+          {/* Question Area */}
+          {currQ && (
+            <div className="card" style={{ padding: '22px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', marginBottom: '12px' }}>
+                <span className="badge">Q{currQ.question_number || currentQIdx + 1} &middot; {currQ.topic_name || 'Syllabus Topic'}</span>
+                <button
+                  className={`btn sm ${isFlagged ? 'primary' : 'secondary'}`}
+                  onClick={() => setFlaggedIds(prev => {
+                    const next = new Set(prev);
+                    if (next.has(currKey)) next.delete(currKey);
+                    else next.add(currKey);
+                    return next;
+                  })}
+                >
+                  {isFlagged ? '★ Flagged' : '☆ Flag for Review'}
+                </button>
+              </div>
+
+              <div style={{ fontSize: '16px', fontWeight: 700, lineHeight: 1.55, marginBottom: '18px', color: 'var(--ink)' }}>
+                {currQ.question_text}
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginBottom: '20px' }}>
+                {(currQ.options || []).map((opt: string, oi: number) => {
+                  const isSelected = attemptAnswers[currKey] === opt;
+                  return (
+                    <button
+                      key={oi}
+                      type="button"
+                      onClick={() => setAttemptAnswers(prev => ({ ...prev, [currKey]: opt }))}
+                      style={{
+                        textAlign: 'left',
+                        padding: '12px 14px',
+                        borderRadius: '10px',
+                        border: isSelected ? '2px solid var(--accent)' : '1px solid var(--line)',
+                        background: isSelected ? 'rgba(10, 108, 158, 0.12)' : 'var(--surface2)',
+                        color: 'var(--ink)',
+                        fontSize: '14px',
+                        fontWeight: isSelected ? 700 : 500,
+                        cursor: 'pointer'
+                      }}
+                    >
+                      <strong style={{ marginRight: '8px' }}>{String.fromCharCode(65 + oi)}.</strong> {opt}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px', borderTop: '1px solid var(--line)', paddingTop: '14px' }}>
+                <button
+                  className="btn secondary"
+                  disabled={currentQIdx === 0}
+                  onClick={() => setCurrentQIdx(i => Math.max(0, i - 1))}
+                >
+                  &larr; Previous
+                </button>
+                <div style={{ display: 'flex', gap: '8px' }}>
+                  {attemptAnswers[currKey] && (
+                    <button
+                      className="btn secondary"
+                      onClick={() => setAttemptAnswers(prev => {
+                        const copy = { ...prev };
+                        delete copy[currKey];
+                        return copy;
+                      })}
+                    >
+                      Clear
+                    </button>
+                  )}
+                  {currentQIdx < questions.length - 1 ? (
+                    <button className="btn primary" onClick={() => setCurrentQIdx(i => i + 1)}>
+                      Next Question &rarr;
+                    </button>
+                  ) : (
+                    <button className="btn primary" onClick={handleSubmitAttempt}>
+                      Finish &amp; Submit Paper
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Question Palette */}
+          <div className="card" style={{ padding: '16px' }}>
+            <div style={{ fontSize: '13px', fontWeight: 800, marginBottom: '12px' }}>Question Palette ({Object.keys(attemptAnswers).length}/{questions.length} Answered)</div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', gap: '8px' }}>
+              {questions.map((q: any, idx: number) => {
+                const k = q.id || String(idx);
+                const answered = Boolean(attemptAnswers[k]);
+                const flagged = flaggedIds.has(k);
+                const active = idx === currentQIdx;
+                return (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => setCurrentQIdx(idx)}
+                    style={{
+                      padding: '8px 4px',
+                      borderRadius: '8px',
+                      fontSize: '12px',
+                      fontWeight: 700,
+                      border: active ? '2px solid var(--accent)' : '1px solid var(--line)',
+                      background: flagged ? 'rgba(245, 158, 11, 0.2)' : answered ? 'rgba(27, 133, 83, 0.18)' : 'var(--surface2)',
+                      color: 'var(--ink)',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    {idx + 1}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="view-container" style={{ padding: '24px', maxWidth: '1280px', margin: '0 auto' }}>
       {/* Header */}
@@ -148,13 +565,16 @@ export const PreviousYearPapersView: React.FC<PreviousYearPapersViewProps> = ({
             Previous-Year Papers (PYP) Library
           </h1>
           <p style={{ margin: '4px 0 0', color: 'var(--muted)', fontSize: '14px' }}>
-            Exam: <strong>{activeExam.exam_name}</strong> &middot; Verified historical examination papers with answer keys and topic frequency tracking.
+            Exam: <strong>{activeExam.exam_name}</strong> &middot; Complete syllabus subject papers with interactive attempt &amp; instant explanations.
           </p>
         </div>
 
-        <div style={{ display: 'flex', gap: '10px' }}>
+        <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
           <button className="btn" onClick={() => onNavigate('exam_trends')}>
             <Icon name="bar-chart" size={14} /> AI Trend Analyzer &rarr;
+          </button>
+          <button className="btn secondary" onClick={() => setShowGenSubjectModal(true)}>
+            <Icon name="sparkles" size={14} /> Generate Subject Paper
           </button>
           <button className="btn primary" onClick={() => setShowUploadModal(true)}>
             <Icon name="upload" size={14} /> Add / Upload Paper
@@ -289,11 +709,10 @@ export const PreviousYearPapersView: React.FC<PreviousYearPapersViewProps> = ({
                 <button
                   className="btn sm primary"
                   style={{ flex: 1 }}
-                  onClick={() => {
-                    handleOpenDetail(paper.id);
-                  }}
+                  disabled={attemptLoadingId === paper.id}
+                  onClick={() => handleStartAttempt(paper)}
                 >
-                  <Icon name="play" size={14} /> Attempt Paper
+                  <Icon name="play" size={14} /> {attemptLoadingId === paper.id ? 'Generating Questions...' : 'Attempt Paper'}
                 </button>
               </div>
             </div>
@@ -323,7 +742,15 @@ export const PreviousYearPapersView: React.FC<PreviousYearPapersViewProps> = ({
               </div>
             ) : selectedPaper?.questions?.length === 0 ? (
               <div style={{ padding: '30px', textAlign: 'center', color: 'var(--muted)' }}>
-                No questions extracted yet for this paper.
+                <div>No questions extracted yet for this paper.</div>
+                <button
+                  className="btn primary"
+                  style={{ marginTop: '14px' }}
+                  disabled={regeneratingId === selectedPaper?.id}
+                  onClick={() => handleRegenerateQuestions(selectedPaper)}
+                >
+                  <Icon name="sparkles" size={14} /> {regeneratingId === selectedPaper?.id ? 'Generating Complete Subject Paper...' : 'Generate Complete Subject Questions'}
+                </button>
               </div>
             ) : (
               <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '16px', paddingRight: '6px' }}>
@@ -372,8 +799,24 @@ export const PreviousYearPapersView: React.FC<PreviousYearPapersViewProps> = ({
               </div>
             )}
 
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '16px', borderTop: '1px solid var(--border)', paddingTop: '12px' }}>
-              <button className="btn" onClick={() => setViewDetailModal(false)}>Close</button>
+            <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px', marginTop: '16px', borderTop: '1px solid var(--border)', paddingTop: '12px' }}>
+              <button
+                className="btn secondary"
+                disabled={!selectedPaper || regeneratingId === selectedPaper?.id}
+                onClick={() => selectedPaper && handleRegenerateQuestions(selectedPaper)}
+              >
+                <Icon name="refresh" size={14} /> {regeneratingId === selectedPaper?.id ? 'Regenerating...' : 'Regenerate Subject Questions'}
+              </button>
+              <div style={{ display: 'flex', gap: '10px' }}>
+                <button
+                  className="btn primary"
+                  disabled={!selectedPaper || detailLoading}
+                  onClick={() => selectedPaper && handleStartAttempt(selectedPaper)}
+                >
+                  <Icon name="play" size={14} /> Attempt Paper
+                </button>
+                <button className="btn" onClick={() => setViewDetailModal(false)}>Close</button>
+              </div>
             </div>
           </div>
         </div>
@@ -393,10 +836,24 @@ export const PreviousYearPapersView: React.FC<PreviousYearPapersViewProps> = ({
                 Paper Title
                 <input
                   required
-                  placeholder="e.g. UGC NET Dec 2023 Paper II Computer Science"
+                  placeholder="e.g. Math Complete Paper / UGC NET Dec 2023"
                   value={uploadTitle}
                   onChange={(e) => setUploadTitle(e.target.value)}
                 />
+              </label>
+
+              <label style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '13px', fontWeight: 600 }}>
+                Subject (Generates complete syllabus questions for this subject)
+                <select
+                  value={uploadSubject}
+                  onChange={(e) => setUploadSubject(e.target.value)}
+                  style={{ padding: '8px', borderRadius: '8px', background: 'var(--surface)', border: '1px solid var(--border)', color: 'var(--text)' }}
+                >
+                  <option value="All Subjects">All Subjects (Match Paper Title / Full Exam)</option>
+                  {examSubjects.map(s => (
+                    <option key={s} value={s}>{s}</option>
+                  ))}
+                </select>
               </label>
 
               <div className="responsive-2col">
@@ -457,8 +914,77 @@ export const PreviousYearPapersView: React.FC<PreviousYearPapersViewProps> = ({
               </div>
 
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '10px' }}>
-                <button type="button" className="btn" onClick={() => setShowUploadModal(false)}>Cancel</button>
-                <button type="submit" className="btn primary">Add to Library</button>
+                <button type="button" className="btn" onClick={() => setShowUploadModal(false)} disabled={creatingPaper}>Cancel</button>
+                <button type="submit" className="btn primary" disabled={creatingPaper}>
+                  {creatingPaper ? 'Generating Subject Questions...' : 'Add & Generate Questions'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Generate Complete Syllabus Question Paper for Subject Modal */}
+      {showGenSubjectModal && (
+        <div className="overlay" onClick={(e) => { if (e.target === e.currentTarget && !generatingPaper) setShowGenSubjectModal(false); }}>
+          <div className="modal" style={{ maxWidth: '480px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+              <h2 style={{ margin: 0, fontSize: '20px' }}>Generate Complete Syllabus Subject Paper</h2>
+              <button className="linkbtn" onClick={() => !generatingPaper && setShowGenSubjectModal(false)}><Icon name="x" size={18} /></button>
+            </div>
+
+            <form onSubmit={handleGenerateSubjectPaper} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+              <label style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '13px', fontWeight: 600 }}>
+                Select Subject
+                {examSubjects.length > 0 ? (
+                  <select
+                    value={genSubject}
+                    onChange={(e) => setGenSubject(e.target.value)}
+                    required
+                    style={{ padding: '9px', borderRadius: '8px', background: 'var(--surface)', border: '1px solid var(--border)', color: 'var(--text)' }}
+                  >
+                    {examSubjects.map(s => (
+                      <option key={s} value={s}>{s}</option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    required
+                    placeholder="e.g. Math, Physics, Computer Science"
+                    value={genSubject}
+                    onChange={(e) => setGenSubject(e.target.value)}
+                  />
+                )}
+              </label>
+
+              <div className="responsive-2col">
+                <label style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '13px', fontWeight: 600 }}>
+                  Total Questions
+                  <input
+                    type="number"
+                    min={5}
+                    max={50}
+                    value={genNumQuestions}
+                    onChange={(e) => setGenNumQuestions(parseInt(e.target.value) || 25)}
+                  />
+                </label>
+                <label style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '13px', fontWeight: 600 }}>
+                  Duration (Mins)
+                  <input
+                    type="number"
+                    min={15}
+                    max={240}
+                    value={genDuration}
+                    onChange={(e) => setGenDuration(parseInt(e.target.value) || 90)}
+                  />
+                </label>
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '10px' }}>
+                <button type="button" className="btn" onClick={() => setShowGenSubjectModal(false)} disabled={generatingPaper}>Cancel</button>
+                <button type="submit" className="btn primary" disabled={generatingPaper}>
+                  {generatingPaper ? 'Generating Complete Paper...' : 'Generate & Attempt Paper'}
+                </button>
               </div>
             </form>
           </div>

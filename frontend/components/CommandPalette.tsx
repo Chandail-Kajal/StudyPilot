@@ -69,6 +69,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       { id: 'act-recovery', label: 'Smart Recovery Planner', description: 'Auto-reschedule missed tasks intelligently', group: 'Quick Actions', icon: 'refresh', keywords: 'missed backlog catchup', action: () => onNavigate('smart_recovery') },
     ];
 
+    
     const examActions: CommandItem[] = allExams.map((ex) => ({
       id: `exam-${ex.id}`,
       label: ex.exam_name,

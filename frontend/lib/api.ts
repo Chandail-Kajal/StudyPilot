@@ -919,6 +919,18 @@ export const api = {
     });
   },
 
+  async generatePypPaperQuestions(token: string, paperId: string, payload?: {
+    subject?: string;
+    num_questions?: number;
+    force_regenerate?: boolean;
+  }) {
+    return request(`/api/pyp/papers/${paperId}/generate-questions`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+      body: JSON.stringify(payload || { force_regenerate: true })
+    });
+  },
+
   async getPypTrendAnalysis(token: string, examId: string, refresh: boolean = false) {
     return request(`/api/pyp/trends/${examId}?refresh=${refresh}`, {
       method: 'GET',
