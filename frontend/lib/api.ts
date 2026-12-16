@@ -68,10 +68,12 @@ export function getLocalAiApiKey(): string | undefined {
 
 async function request(endpoint: string, options: RequestInit = {}) {
   const url = `${API_BASE}${endpoint}`;
+  const localKey = getLocalAiApiKey();
   const res = await fetch(url, {
     ...options,
     headers: {
       'Content-Type': 'application/json',
+      ...(localKey ? { 'X-AI-API-Key': localKey } : {}),
       ...(options.headers || {})
     }
   });
@@ -290,10 +292,14 @@ export const api = {
     current_sitting_capacity?: number;
     api_key?: string;
   }, token?: string) {
+    const finalPayload = {
+      ...payload,
+      api_key: payload.api_key || getLocalAiApiKey()
+    };
     return request('/api/ai/chat', {
       method: 'POST',
       headers: token ? { Authorization: `Bearer ${token}` } : {},
-      body: JSON.stringify(payload)
+      body: JSON.stringify(finalPayload)
     });
   },
 
@@ -321,12 +327,17 @@ export const api = {
     if (meta?.exam_date) formData.append('exam_date', meta.exam_date);
     if (meta?.sitting_capacity_mins) formData.append('sitting_capacity_mins', String(meta.sitting_capacity_mins));
     if (meta?.daily_goal_mins) formData.append('daily_goal_mins', String(meta.daily_goal_mins));
-    if (meta?.api_key) formData.append('api_key', meta.api_key);
+    const localKey = getLocalAiApiKey();
+    const effectiveKey = meta?.api_key || localKey;
+    if (effectiveKey) formData.append('api_key', effectiveKey);
 
     const url = `${API_BASE}/api/syllabus/parse-and-plan`;
     const res = await fetch(url, {
       method: 'POST',
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(localKey ? { 'X-AI-API-Key': localKey } : {})
+      },
       body: formData
     });
     const data = await res.json().catch(() => ({}));
@@ -373,9 +384,13 @@ export const api = {
   },
 
   async createExamWithSyllabus(token: string, formData: FormData) {
+    const localKey = getLocalAiApiKey();
     const res = await fetch('/api/exams/create-with-syllabus', {
       method: 'POST',
-      headers: { Authorization: `Bearer ${token}` },
+      headers: {
+        Authorization: `Bearer ${token}`,
+        ...(localKey ? { 'X-AI-API-Key': localKey } : {})
+      },
       body: formData
     });
     if (!res.ok) {
@@ -427,9 +442,13 @@ export const api = {
     if (params?.column_mapping) formData.append('column_mapping', JSON.stringify(params.column_mapping));
 
     const url = `${API_BASE}/api/syllabus/upload-preview`;
+    const localKey = getLocalAiApiKey();
     const res = await fetch(url, {
       method: 'POST',
-      headers: { Authorization: `Bearer ${token}` },
+      headers: {
+        Authorization: `Bearer ${token}`,
+        ...(localKey ? { 'X-AI-API-Key': localKey } : {})
+      },
       body: formData
     });
     const data = await res.json().catch(() => ({}));
@@ -537,9 +556,17 @@ export const api = {
     });
   },
 
-  async getStudyPlan(token: string, examId: string) {
-    return request(`/api/study-plans/${examId}`, {
+  async getStudyPlan(token: string, examId: string, autoReschedule = false) {
+    const qs = autoReschedule ? '?auto_reschedule=true' : '';
+    return request(`/api/study-plans/${examId}${qs}`, {
       method: 'GET',
+      headers: { Authorization: `Bearer ${token}` }
+    });
+  },
+
+  async rescheduleMissedTasks(token: string, examId: string) {
+    return request(`/api/planner/reschedule-missed/${examId}`, {
+      method: 'POST',
       headers: { Authorization: `Bearer ${token}` }
     });
   },

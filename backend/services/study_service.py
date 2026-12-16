@@ -1,50 +1,339 @@
+import math
 from routers.common import *
 from schemas import *
 
 
-def get_study_plan(exam_id: str, user: dict = Depends(get_current_user)):
+def _schedule_exam_tasks_with_two_revisions(
+    plan_id: str,
+    topics: List[Dict[str, Any]],
+    study_dates: List[str],
+    target_date: Any,
+    daily_mins: int,
+    ai_guidance_by_topic: Optional[Dict[str, Dict[str, Any]]] = None,
+) -> List[tuple]:
+    """
+    Schedules 100% of syllabus topics plus a minimum of 2 spaced revisions (R1 & R2)
+    and buffer mock/revision days strictly before target_date.
+    """
+    today = datetime.now().date()
+    days_until_exam = max(2, (target_date - today).days)
+    if not study_dates:
+        study_dates = [today.strftime("%Y-%m-%d")]
+    num_dates = len(study_dates)
+    num_topics = len(topics)
+    ai_guidance_by_topic = ai_guidance_by_topic or {}
+
+    study_cutoff = datetime.strptime(study_dates[-1], "%Y-%m-%d").date()
+    max_rev_date = max(today, target_date - timedelta(days=1))
+
+    slot_cursor: Dict[str, int] = {}
+    slots = [
+        ("09:00", "09:45"), ("10:00", "10:45"), ("11:15", "12:00"),
+        ("14:30", "15:15"), ("15:45", "16:30"), ("17:00", "17:45"),
+        ("18:30", "19:15"), ("20:00", "20:45")
+    ]
+
+    def alloc_slot(date_str: str, duration_mins: int) -> tuple:
+        used = slot_cursor.get(date_str, 0)
+        slot_cursor[date_str] = used + 1
+        base_start = slots[used % len(slots)][0]
+        start_dt = datetime.strptime(base_start, "%H:%M") + timedelta(minutes=(used // len(slots)) * 45)
+        if start_dt.hour >= 22:
+            start_dt = start_dt.replace(hour=20, minute=0)
+        end_dt = start_dt + timedelta(minutes=duration_mins)
+        return start_dt.strftime("%H:%M"), end_dt.strftime("%H:%M")
+
+    task_records: List[tuple] = []
+    # Distribute topics proportionally across study_dates while respecting daily_mins
+    topics_per_day_target = max(1, math.ceil(num_topics / num_dates))
+
+    for i, t in enumerate(topics):
+        # Guarantee all topics finish strictly within study_dates
+        date_idx = min(num_dates - 1, (i * num_dates) // max(1, num_topics))
+        sched_date = study_dates[date_idx]
+        diff = (t.get("difficulty") or "medium").lower()
+        guide = ai_guidance_by_topic.get(t["topic_id"], {})
+        default_class_mins = 65 if diff in ("hard", "advanced") else (30 if diff in ("easy", "basic") else 45)
+        class_mins = max(25, min(90, int(guide.get("recommended_minutes") or default_class_mins)))
+        prio = guide.get("priority") or (t.get("importance") or ("high" if diff == "hard" else "medium"))
+        if str(prio).lower() in ("very_high", "critical"):
+            prio = "high"
+
+        s_start, s_end = alloc_slot(sched_date, class_mins)
+        focus_note = guide.get("study_focus") or (
+            f"Subject: {t['subject_name']}. Interactive class & concept studio for {t['topic_name']}."
+        )
+
+        # Session 1: Core Concept / AI Class
+        task_records.append((
+            "spt_" + secrets.token_hex(6), plan_id, t["topic_id"], sched_date,
+            class_mins, prio, "pending", None,
+            "class", 0, sched_date, focus_note,
+            s_start, s_end, f"AI Class: {t['topic_name']}"
+        ))
+
+        # Session 2: Topic Practice Drill
+        p_start, p_end = alloc_slot(sched_date, 30)
+        task_records.append((
+            "spt_" + secrets.token_hex(6), plan_id, t["topic_id"], sched_date,
+            30, t.get("importance") or "medium", "pending", None,
+            "practice", 0, sched_date,
+            f"Topic-wise practice questions & comprehension check for {t['topic_name']}.",
+            p_start, p_end, f"Practice Drill: {t['topic_name']}"
+        ))
+
+        # Mandatory Revisions before Exam: R1 (Recall) + R2 (Mastery & Speed Drill)
+        sched_dt = datetime.strptime(sched_date, "%Y-%m-%d").date()
+        remaining_span = max(2, (target_date - sched_dt).days)
+        r1_offset = max(1, min(3, remaining_span // 2))
+        r1_dt = min(max_rev_date, sched_dt + timedelta(days=r1_offset))
+        if r1_dt <= sched_dt and target_date > sched_dt:
+            r1_dt = min(target_date - timedelta(days=1), sched_dt + timedelta(days=1))
+        r1_str = r1_dt.strftime("%Y-%m-%d")
+        r1_start, r1_end = alloc_slot(r1_str, 25)
+        task_records.append((
+            "spt_" + secrets.token_hex(6), plan_id, t["topic_id"], r1_str,
+            25, "medium", "pending", None,
+            "revision", 0, r1_str,
+            f"Spaced Revision 1 (R1): Active recall & concept check for {t['topic_name']}.",
+            r1_start, r1_end, f"Revision 1 (R1): {t['topic_name']}"
+        ))
+
+        r2_offset = max(r1_offset + 1, min(8, (remaining_span * 3) // 4))
+        r2_dt = min(max_rev_date, sched_dt + timedelta(days=r2_offset))
+        if r2_dt <= r1_dt and target_date > r1_dt + timedelta(days=1):
+            r2_dt = r1_dt + timedelta(days=1)
+        elif r2_dt < r1_dt:
+            r2_dt = max_rev_date
+        r2_str = r2_dt.strftime("%Y-%m-%d")
+        r2_start, r2_end = alloc_slot(r2_str, 25)
+        task_records.append((
+            "spt_" + secrets.token_hex(6), plan_id, t["topic_id"], r2_str,
+            25, "high", "pending", None,
+            "revision", 0, r2_str,
+            f"Spaced Revision 2 (R2): Timed speed problems & formula retention for {t['topic_name']}.",
+            r2_start, r2_end, f"Revision 2 (R2): {t['topic_name']}"
+        ))
+
+    # Buffer days comprehensive revision + mock exam blocks before exam
+    buffer_curr = study_cutoff + timedelta(days=1)
+    rev_count = 1
+    while buffer_curr < target_date and topics:
+        b_date_str = buffer_curr.strftime("%Y-%m-%d")
+        r_start, r_end = alloc_slot(b_date_str, 60)
+        task_records.append((
+            "spt_" + secrets.token_hex(6), plan_id, topics[0]["topic_id"], b_date_str,
+            60, "high", "pending", None,
+            "revision", 0, b_date_str,
+            f"Final Buffer Comprehensive Revision Session #{rev_count}.",
+            r_start, r_end, f"Final Full Revision #{rev_count}"
+        ))
+        m_start, m_end = alloc_slot(b_date_str, 90)
+        task_records.append((
+            "spt_" + secrets.token_hex(6), plan_id, topics[-1]["topic_id"], b_date_str,
+            90, "high", "pending", None,
+            "mock_test", 0, b_date_str,
+            f"Full-Syllabus Mock Test & PYP Practice #{rev_count}.",
+            m_start, m_end, f"Full Mock Exam #{rev_count}"
+        ))
+        rev_count += 1
+        buffer_curr += timedelta(days=1)
+
+    return task_records
+
+
+def _build_timetable_summary(exam_row: Any, total_exam_topics: int, tasks: List[Dict[str, Any]]) -> Dict[str, Any]:
+    today = datetime.now().date()
+    exam_date_str = None
+    if exam_row:
+        try:
+            exam_date_str = exam_row["exam_date"]
+        except Exception:
+            exam_date_str = exam_row.get("exam_date") if isinstance(exam_row, dict) else None
+    try:
+        exam_dt = datetime.strptime(str(exam_date_str)[:10], "%Y-%m-%d").date() if exam_date_str else (today + timedelta(days=30))
+    except Exception:
+        exam_dt = today + timedelta(days=30)
+    days_remaining = max(1, (exam_dt - today).days)
+
+    class_tasks = [t for t in tasks if (t.get("activity_type") or "class") in ("class", "ai_class", "learn_concept")]
+    rev_tasks = [t for t in tasks if (t.get("activity_type") or "") == "revision"]
+    r1_tasks = [t for t in rev_tasks if "(R1)" in (t.get("title") or "") or "Revision 1" in (t.get("title") or "")]
+    r2_tasks = [t for t in rev_tasks if "(R2)" in (t.get("title") or "") or "Revision 2" in (t.get("title") or "")]
+    covered_topic_ids = {t.get("topic_id") for t in tasks if t.get("topic_id")}
+
+    all_class_dates = {t.get("scheduled_date") for t in class_tasks if t.get("scheduled_date")}
+    active_study_dates = {
+        t.get("scheduled_date") for t in class_tasks
+        if t.get("scheduled_date") and t.get("status") != "completed"
+    }
+    remaining_class_topics = len({t.get("topic_id") for t in class_tasks if t.get("status") != "completed" and t.get("topic_id")})
+    if remaining_class_topics > 0:
+        denom_days = max(1, len(active_study_dates) or max(1, days_remaining - 2))
+        topics_per_day = round(remaining_class_topics / denom_days, 1)
+    else:
+        denom_days = max(1, len(all_class_dates) or max(1, days_remaining - 2))
+        topics_per_day = round(total_exam_topics / denom_days, 1) if total_exam_topics > 0 else 0.0
+    topics_per_day_ceil = max(1, math.ceil(topics_per_day)) if (total_exam_topics > 0 and remaining_class_topics > 0) else (max(1, math.ceil(topics_per_day)) if total_exam_topics > 0 else 0)
+
+    return {
+        "exam_date": exam_dt.strftime("%Y-%m-%d"),
+        "days_remaining": days_remaining,
+        "total_syllabus_topics": total_exam_topics,
+        "covered_syllabus_topics": len(covered_topic_ids),
+        "topics_per_day": topics_per_day,
+        "topics_per_day_target": topics_per_day_ceil,
+        "total_revisions_scheduled": len(rev_tasks),
+        "r1_total": len(r1_tasks),
+        "r1_completed": sum(1 for t in r1_tasks if t.get("status") == "completed"),
+        "r2_total": len(r2_tasks),
+        "r2_completed": sum(1 for t in r2_tasks if t.get("status") == "completed"),
+        "min_revisions_per_topic": 2 if (total_exam_topics > 0 and len(rev_tasks) >= total_exam_topics * 2) else (1 if len(rev_tasks) >= max(1, total_exam_topics) else 0)
+    }
+
+
+def get_study_plan(exam_id: str, user: dict = Depends(get_current_user), auto_reschedule: bool = False):
     conn = get_db()
     cursor = conn.cursor()
+    cursor.execute("SELECT * FROM exams WHERE id = ? AND user_id = ?", (exam_id, user["id"]))
+    exam_row = cursor.fetchone()
+
     cursor.execute(
         "SELECT * FROM study_plans WHERE user_id = ? AND exam_id = ? AND status = 'active' ORDER BY created_at DESC LIMIT 1",
         (user["id"], exam_id)
     )
     plan = cursor.fetchone()
 
-    # If no study_plan exists yet, automatically create one for this exam
-    if not plan:
-        cursor.execute("SELECT * FROM exams WHERE id = ? AND user_id = ?", (exam_id, user["id"]))
-        exam = cursor.fetchone()
-        if exam:
-            plan_id = "plan_" + secrets.token_hex(6)
-            now_str = datetime.now().isoformat()
-            cursor.execute("""
-                INSERT INTO study_plans (id, user_id, exam_id, plan_name, start_date, end_date, daily_study_minutes, status, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, 'active', ?)
-            """, (plan_id, user["id"], exam_id, f"Plan for {exam['exam_name']}", datetime.now().strftime("%Y-%m-%d"), exam["exam_date"], user.get("goal_mins", 180), now_str))
+    cursor.execute("""
+        SELECT t.id as topic_id, t.topic_name, t.difficulty, t.importance,
+               s.id as subject_id, s.subject_name, s.color as subject_color
+        FROM topics t
+        JOIN subjects s ON t.subject_id = s.id
+        WHERE s.exam_id = ?
+        ORDER BY s.display_order ASC, t.display_order ASC
+    """, (exam_id,))
+    exam_topics = [dict(r) for r in cursor.fetchall()]
 
-            cursor.execute("""
-                SELECT t.id, t.topic_name, s.id as subject_id, s.subject_name, s.color as subject_color
-                FROM topics t
-                JOIN subjects s ON t.subject_id = s.id
-                WHERE s.exam_id = ?
-            """, (exam_id,))
-            available_topics = cursor.fetchall()
-            for idx, top in enumerate(available_topics):
-                day_offset = (idx % 14) + 1
-                t_date = (datetime.now() + timedelta(days=day_offset)).strftime("%Y-%m-%d")
-                cursor.execute("""
-                    INSERT INTO study_plan_tasks (id, study_plan_id, topic_id, scheduled_date, estimated_minutes, priority, status)
-                    VALUES (?, ?, ?, ?, 45, 'medium', 'pending')
-                """, (f"spt_{plan_id}_{secrets.token_hex(3)}", plan_id, top["id"], t_date))
+    # If no study_plan exists yet, automatically create a full-syllabus plan with 2 revisions per topic
+    if not plan and exam_row:
+        plan_id = "plan_" + secrets.token_hex(6)
+        now_str = datetime.now().isoformat()
+        today_dt = datetime.now().date()
+        try:
+            t_dt = datetime.strptime(str(exam_row["exam_date"])[:10], "%Y-%m-%d").date() if exam_row["exam_date"] else (today_dt + timedelta(days=30))
+        except Exception:
+            t_dt = today_dt + timedelta(days=30)
+        if t_dt <= today_dt + timedelta(days=1):
+            t_dt = today_dt + timedelta(days=7)
+
+        buffer_days = max(1, min(4, (t_dt - today_dt).days // 5))
+        study_dates = []
+        curr = today_dt
+        cutoff = max(today_dt, t_dt - timedelta(days=buffer_days))
+        while curr <= cutoff:
+            study_dates.append(curr.strftime("%Y-%m-%d"))
+            curr += timedelta(days=1)
+
+        daily_mins = user.get("goal_mins", 180) or 180
+        cursor.execute("""
+            INSERT INTO study_plans (id, user_id, exam_id, plan_name, start_date, end_date, daily_study_minutes, status, created_at, buffer_days)
+            VALUES (?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)
+        """, (plan_id, user["id"], exam_id, f"Plan for {exam_row['exam_name']}", today_dt.strftime("%Y-%m-%d"), t_dt.strftime("%Y-%m-%d"), daily_mins, now_str, buffer_days))
+
+        if exam_topics:
+            task_records = _schedule_exam_tasks_with_two_revisions(
+                plan_id=plan_id,
+                topics=exam_topics,
+                study_dates=study_dates,
+                target_date=t_dt,
+                daily_mins=daily_mins
+            )
+            cursor.executemany("""
+                INSERT INTO study_plan_tasks (
+                    id, study_plan_id, topic_id, scheduled_date, estimated_minutes,
+                    priority, status, completed_at, activity_type, missed,
+                    original_date, notes, start_time, end_time, title
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """, task_records)
+        conn.commit()
+        cursor.execute("SELECT * FROM study_plans WHERE id = ?", (plan_id,))
+        plan = cursor.fetchone()
+    elif plan and exam_row and exam_topics:
+        # Auto-populate empty plans or upgrade untouched legacy 0-revision plans
+        cursor.execute("""
+            SELECT COUNT(*) as total_cnt,
+                   SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) as comp_cnt,
+                   SUM(CASE WHEN activity_type = 'revision' THEN 1 ELSE 0 END) as rev_cnt
+            FROM study_plan_tasks
+            WHERE study_plan_id = ?
+        """, (plan["id"],))
+        stat_row = cursor.fetchone()
+        total_cnt = int((stat_row["total_cnt"] if stat_row else 0) or 0)
+        comp_cnt = int((stat_row["comp_cnt"] if stat_row else 0) or 0)
+        rev_cnt = int((stat_row["rev_cnt"] if stat_row else 0) or 0)
+
+        if total_cnt == 0 or rev_cnt == 0:
+            today_dt = datetime.now().date()
+            try:
+                t_dt = datetime.strptime(str(exam_row["exam_date"] or plan["end_date"])[:10], "%Y-%m-%d").date()
+            except Exception:
+                t_dt = today_dt + timedelta(days=30)
+            if t_dt <= today_dt + timedelta(days=1):
+                t_dt = today_dt + timedelta(days=7)
+
+            # Preserve completion state of any previously completed tasks
+            completed_map: Dict[tuple, Any] = {}
+            if comp_cnt > 0:
+                cursor.execute(
+                    "SELECT topic_id, activity_type, completed_at FROM study_plan_tasks WHERE study_plan_id = ? AND status = 'completed'",
+                    (plan["id"],)
+                )
+                for cr in cursor.fetchall():
+                    completed_map[(cr["topic_id"], cr["activity_type"] or "class")] = cr["completed_at"]
+
+            buffer_days = max(1, min(4, int(plan["buffer_days"] or max(1, (t_dt - today_dt).days // 5))))
+            study_dates = []
+            curr = today_dt
+            cutoff = max(today_dt, t_dt - timedelta(days=buffer_days))
+            while curr <= cutoff:
+                study_dates.append(curr.strftime("%Y-%m-%d"))
+                curr += timedelta(days=1)
+
+            daily_mins = int(plan["daily_study_minutes"] or user.get("goal_mins", 180) or 180)
+            cursor.execute("DELETE FROM study_plan_tasks WHERE study_plan_id = ?", (plan["id"],))
+            raw_records = _schedule_exam_tasks_with_two_revisions(
+                plan_id=plan["id"],
+                topics=exam_topics,
+                study_dates=study_dates,
+                target_date=t_dt,
+                daily_mins=daily_mins
+            )
+            task_records = []
+            for rec in raw_records:
+                rec_list = list(rec)
+                key = (rec_list[2], rec_list[8])
+                if key in completed_map:
+                    rec_list[6] = "completed"
+                    rec_list[7] = completed_map[key]
+                task_records.append(tuple(rec_list))
+
+            cursor.executemany("""
+                INSERT INTO study_plan_tasks (
+                    id, study_plan_id, topic_id, scheduled_date, estimated_minutes,
+                    priority, status, completed_at, activity_type, missed,
+                    original_date, notes, start_time, end_time, title
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """, task_records)
+            cursor.execute(
+                "UPDATE study_plans SET start_date = ?, end_date = ? WHERE id = ?",
+                (today_dt.strftime("%Y-%m-%d"), t_dt.strftime("%Y-%m-%d"), plan["id"])
+            )
             conn.commit()
-
-            cursor.execute("SELECT * FROM study_plans WHERE id = ?", (plan_id,))
-            plan = cursor.fetchone()
 
     tasks = []
     today_str = datetime.now().strftime("%Y-%m-%d")
     missed_count = 0
+    rescheduled_count = 0
     if plan:
         # Detect and flag missed sessions safely
         try:
@@ -57,8 +346,16 @@ def get_study_plan(exam_id: str, user: dict = Depends(get_current_user)):
         except Exception as e:
             print(f"[Study Plan Notice] Non-critical missed task flag sync: {e}")
 
+        if auto_reschedule:
+            conn.close()
+            resched_res = reschedule_missed_study_plan(exam_id, user)
+            rescheduled_count = resched_res.get("rescheduled_count", 0)
+            conn = get_db()
+            cursor = conn.cursor()
+
         cursor.execute("""
-            SELECT spt.*, t.topic_name, s.subject_name, s.color as subject_color, u.unit_name
+            SELECT spt.*, t.topic_name, t.difficulty, t.importance,
+                   s.subject_name, s.color as subject_color, u.unit_name
             FROM study_plan_tasks spt
             LEFT JOIN topics t ON spt.topic_id = t.id
             LEFT JOIN subjects s ON t.subject_id = s.id
@@ -87,15 +384,18 @@ def get_study_plan(exam_id: str, user: dict = Depends(get_current_user)):
                     t["title"] = f"Mock Exam: {topic_title}"
                 else:
                     t["title"] = topic_title
-            if t.get("missed") == 1:
+            if t.get("missed") == 1 and t.get("status") != "completed":
                 missed_count += 1
             tasks.append(t)
 
+    plan_summary = _build_timetable_summary(exam_row, len(exam_topics), tasks)
     conn.close()
     return {
         "plan": dict(plan) if plan else None,
         "tasks": tasks,
-        "missed_count": missed_count
+        "missed_count": missed_count,
+        "rescheduled_count": rescheduled_count,
+        "plan_summary": plan_summary
     }
 
 
@@ -396,7 +696,7 @@ def configure_mock_test(req: TestConfigureRequest, user: dict = Depends(get_curr
     return {"success": True, "test_id": test_id, "message": "Test configured successfully."}
 
 
-def start_test_attempt(test_id: str, user: dict = Depends(get_current_user)):
+async def start_test_attempt(test_id: str, user: dict = Depends(get_current_user)):
     """
     Initializes a live CBT test attempt and fetches questions for the candidate.
     Explanations and correct answers are withheld until submission.
@@ -448,40 +748,89 @@ def start_test_attempt(test_id: str, user: dict = Depends(get_current_user)):
             "negative_marks": r["negative_marks"]
         })
 
-    # Fallback if question_bank has fewer rows than requested
-    if len(questions) < 3:
-        cursor.execute("SELECT id, topic_name, subject_id FROM topics WHERE subject_id IN (SELECT id FROM subjects WHERE exam_id = ?) LIMIT 5", (test["exam_id"],))
+    # Generate Gemini questions (or targeted fallback) if question_bank has fewer rows than requested
+    requested_q_count = int(test["total_questions"] or 10)
+    if len(questions) < min(requested_q_count, 5):
+        cursor.execute("""
+            SELECT t.id, t.topic_name, t.subject_id, s.subject_name
+            FROM topics t
+            JOIN subjects s ON t.subject_id = s.id
+            WHERE s.exam_id = ?
+            LIMIT 10
+        """, (test["exam_id"],))
         sample_topics = cursor.fetchall()
-        for idx, st in enumerate(sample_topics):
-            q_id = f"qb_{test_id}_{st['id'][:8]}_{idx+1}"
-            opts = [
-                f"Optimal asymptotic complexity under standard boundary constraints",
-                f"Linear transformation preserving relational integrity",
-                f"Heuristic decomposition with deterministic backtracking",
-                f"Invariant state transition in discrete phases"
-            ]
-            cursor.execute("""
-                INSERT IGNORE INTO question_bank (
-                    id, exam_id, subject_id, topic_id, question_text, question_type,
-                    options, correct_answer, explanation, difficulty, marks, negative_marks, verified_status, created_at
-                ) VALUES (?, ?, ?, ?, ?, 'mcq', ?, '0', ?, 'medium', 2.0, 0.5, 'verified', ?)
-            """, (
-                q_id, test["exam_id"], st["subject_id"], st["id"],
-                f"Which core principle forms the theoretical foundation for {st['topic_name']}?",
-                json.dumps(opts),
-                f"Theoretical principles for {st['topic_name']} establish foundational state transitions and boundary optimality.",
-                now_str
-            ))
-            questions.append({
-                "id": q_id,
-                "question": f"Which core principle forms the theoretical foundation for {st['topic_name']}?",
-                "options": opts,
-                "topic": st["topic_name"],
-                "subject": "Core Curriculum",
-                "difficulty": "medium",
-                "marks": 2.0,
-                "negative_marks": 0.5
-            })
+        needed = max(3, requested_q_count - len(questions))
+        active_key = resolve_api_key(None, user)
+        if active_key and sample_topics:
+            try:
+                ai_mock = await ai_service.generate_mock_test(
+                    topics=[{"name": st["topic_name"], "id": st["id"]} for st in sample_topics],
+                    subject_name=test["test_name"] or "Examination Review",
+                    num_questions=needed,
+                    difficulty="medium",
+                    api_key=active_key
+                )
+                ai_qs = ai_mock.get("questions", []) if isinstance(ai_mock, dict) else []
+                for idx, aq in enumerate(ai_qs):
+                    st = sample_topics[idx % len(sample_topics)]
+                    q_id = f"qb_{test_id}_{st['id'][:8]}_{idx+1}"
+                    opts = aq.get("options", [])
+                    corr_idx = str(aq.get("correct_answer", 0))
+                    cursor.execute("""
+                        INSERT IGNORE INTO question_bank (
+                            id, exam_id, subject_id, topic_id, question_text, question_type,
+                            options, correct_answer, explanation, difficulty, marks, negative_marks, verified_status, created_at
+                        ) VALUES (?, ?, ?, ?, ?, 'mcq', ?, ?, ?, 'medium', 2.0, 0.5, 'verified', ?)
+                    """, (
+                        q_id, test["exam_id"], st["subject_id"], st["id"],
+                        aq.get("question", f"Question on {st['topic_name']}"),
+                        json.dumps(opts), corr_idx,
+                        aq.get("explanation", ""), now_str
+                    ))
+                    questions.append({
+                        "id": q_id,
+                        "question": aq.get("question", f"Question on {st['topic_name']}"),
+                        "options": opts,
+                        "topic": aq.get("topic") or st["topic_name"],
+                        "subject": st["subject_name"] or "Core Curriculum",
+                        "difficulty": "medium",
+                        "marks": 2.0,
+                        "negative_marks": 0.5
+                    })
+            except Exception:
+                pass
+
+        if len(questions) < min(requested_q_count, 3):
+            for idx, st in enumerate(sample_topics[:5]):
+                q_id = f"qb_{test_id}_{st['id'][:8]}_{idx+1}"
+                opts = [
+                    "Optimal asymptotic complexity under standard boundary constraints",
+                    "Linear transformation preserving relational integrity",
+                    "Heuristic decomposition with deterministic backtracking",
+                    "Invariant state transition in discrete phases"
+                ]
+                cursor.execute("""
+                    INSERT IGNORE INTO question_bank (
+                        id, exam_id, subject_id, topic_id, question_text, question_type,
+                        options, correct_answer, explanation, difficulty, marks, negative_marks, verified_status, created_at
+                    ) VALUES (?, ?, ?, ?, ?, 'mcq', ?, '0', ?, 'medium', 2.0, 0.5, 'verified', ?)
+                """, (
+                    q_id, test["exam_id"], st["subject_id"], st["id"],
+                    f"Which core principle forms the theoretical foundation for {st['topic_name']}?",
+                    json.dumps(opts),
+                    f"Theoretical principles for {st['topic_name']} establish foundational state transitions and boundary optimality.",
+                    now_str
+                ))
+                questions.append({
+                    "id": q_id,
+                    "question": f"Which core principle forms the theoretical foundation for {st['topic_name']}?",
+                    "options": opts,
+                    "topic": st["topic_name"],
+                    "subject": st["subject_name"] or "Core Curriculum",
+                    "difficulty": "medium",
+                    "marks": 2.0,
+                    "negative_marks": 0.5
+                })
 
     conn.commit()
     conn.close()
@@ -782,21 +1131,34 @@ def get_exam_analytics(exam_id: str, user: dict = Depends(get_current_user)):
             "subject_name": r["subject_name"],
             "color": r["color"],
             "topic_count": sub_top,
+            "total_topics": sub_top,
             "mastered_topics": sub_mast,
             "proficiency_percent": prof,
+            "proficiency_percentage": prof,
             "avg_completion": round(r["avg_completion"] or 0, 1)
         })
 
-    # 3. Test Score Trajectory
+    # 3. Test Score Trajectory & Summary Stats
     cursor.execute("""
-        SELECT ta.id, ta.score, ta.started_at, mt.test_name, mt.total_marks
+        SELECT ta.id, ta.score, ta.correct_count, ta.incorrect_count, ta.unanswered_count,
+               ta.started_at, mt.test_name, mt.total_marks, mt.total_questions
         FROM test_attempts ta
         JOIN mock_tests mt ON ta.mock_test_id = mt.id
         WHERE mt.exam_id = ? AND ta.user_id = ? AND ta.status = 'completed'
         ORDER BY ta.started_at ASC
-        LIMIT 10
+        LIMIT 20
     """, (exam_id, user["id"]))
     test_trajectory = [dict(r) for r in cursor.fetchall()]
+
+    total_att = len(test_trajectory)
+    total_q_solved = sum((t.get("correct_count") or 0) + (t.get("incorrect_count") or 0) for t in test_trajectory)
+    total_q_corr = sum((t.get("correct_count") or 0) for t in test_trajectory)
+    score_pcts = [
+        round((float(t.get("score") or 0) / float(t["total_marks"])) * 100, 1)
+        for t in test_trajectory if t.get("total_marks") and float(t["total_marks"]) > 0
+    ]
+    avg_score_pct = round(sum(score_pcts) / len(score_pcts), 1) if score_pcts else 0.0
+    overall_accuracy_pct = round((total_q_corr / total_q_solved) * 100, 1) if total_q_solved > 0 else 0.0
 
     # 4. Identified Weak Spots
     cursor.execute("""
@@ -814,19 +1176,34 @@ def get_exam_analytics(exam_id: str, user: dict = Depends(get_current_user)):
 
     conn.close()
 
+    reviewing_count = dist["reviewing_count"] or 0
+    learning_count = dist["learning_count"] or 0
+    not_started_count = dist["not_started_count"] or 0
+
     return {
         "exam_id": exam_id,
         "exam_name": exam["exam_name"],
         "exam_date": exam["exam_date"],
         "readiness_percent": readiness,
+        "readiness_index": readiness,
         "total_topics": total_topics,
+        "mastered_topics": mastered,
+        "reviewing_topics": reviewing_count,
+        "unstarted_topics": not_started_count,
         "distribution": {
             "mastered": mastered,
-            "reviewing": dist["reviewing_count"] or 0,
-            "learning": dist["learning_count"] or 0,
-            "not_started": dist["not_started_count"] or 0
+            "reviewing": reviewing_count,
+            "learning": learning_count,
+            "not_started": not_started_count
         },
         "subjects": subjects_analytics,
+        "subject_proficiency": subjects_analytics,
+        "test_stats": {
+            "total_attempts": total_att,
+            "avg_score_pct": avg_score_pct,
+            "total_questions_solved": total_q_solved,
+            "overall_accuracy_pct": overall_accuracy_pct
+        },
         "trajectory": test_trajectory,
         "weak_topics": weak_topics
     }
@@ -854,7 +1231,7 @@ def trigger_database_seed():
         raise HTTPException(status_code=500, detail=f"Seed failed: {str(e)}")
 
 
-def create_adaptive_study_plan(req: AdaptivePlanCreateRequest, user: dict = Depends(get_current_user)):
+async def create_adaptive_study_plan(req: AdaptivePlanCreateRequest, user: dict = Depends(get_current_user)):
     conn = get_db()
     cursor = conn.cursor()
 
@@ -896,9 +1273,9 @@ def create_adaptive_study_plan(req: AdaptivePlanCreateRequest, user: dict = Depe
     allowed_days = set(d.lower()[:3] for d in (req.available_days or ["mon", "tue", "wed", "thu", "fri", "sat"]))
     
     study_dates = []
-    curr = today + timedelta(days=1)
+    curr = today
     buffer_days = max(1, req.buffer_days or 3)
-    study_cutoff = target_date - timedelta(days=buffer_days)
+    study_cutoff = max(today, target_date - timedelta(days=buffer_days))
 
     while curr <= study_cutoff:
         if weekday_map[curr.weekday()] in allowed_days:
@@ -906,7 +1283,7 @@ def create_adaptive_study_plan(req: AdaptivePlanCreateRequest, user: dict = Depe
         curr += timedelta(days=1)
 
     if not study_dates:
-        curr = today + timedelta(days=1)
+        curr = today
         while curr <= target_date:
             study_dates.append(curr.strftime("%Y-%m-%d"))
             curr += timedelta(days=1)
@@ -929,7 +1306,7 @@ def create_adaptive_study_plan(req: AdaptivePlanCreateRequest, user: dict = Depe
         user["id"],
         req.exam_id,
         plan_name,
-        (today + timedelta(days=1)).strftime("%Y-%m-%d"),
+        today.strftime("%Y-%m-%d"),
         target_date_str,
         daily_mins,
         now_str,
@@ -948,58 +1325,52 @@ def create_adaptive_study_plan(req: AdaptivePlanCreateRequest, user: dict = Depe
     date_idx = 0
     num_dates = len(study_dates)
 
-    for i, t in enumerate(topics):
-        sched_date = study_dates[date_idx % num_dates]
-        
-        # Session 1: Interactive AI Class
-        task_learn_id = "spt_" + secrets.token_hex(6)
-        task_records.append((
-            task_learn_id, plan_id, t["topic_id"], sched_date,
-            45, t.get("importance") or "high", "pending", None,
-            "class", 0, sched_date,
-            f"Subject: {t['subject_name']}. Interactive class & concept studio for {t['topic_name']}.",
-            "09:00", "09:45", f"AI Class: {t['topic_name']}"
-        ))
+    # Try Gemini AI prioritization & tailored study advice when API key is configured
+    ai_guidance_by_topic: Dict[str, Dict[str, Any]] = {}
+    plan_source = "algorithmic"
+    active_key = resolve_api_key(None, user)
+    if active_key and topics:
+        try:
+            pace = req.learning_pace or "moderate"
+            prompt = f"""
+Create an adaptive study prioritization plan for exam "{exam_dict['exam_name']}" (target date: {target_date_str}, daily capacity: {daily_hours} hrs/day, learning pace: {pace}).
+Topics list:
+{json.dumps([{"topic_id": t["topic_id"], "topic_name": t["topic_name"], "subject_name": t["subject_name"], "difficulty": t.get("difficulty", "medium"), "importance": t.get("importance", "medium")} for t in topics[:60]], indent=2)}
 
-        # Session 2: Topic Practice Drill
-        task_prac_id = "spt_" + secrets.token_hex(6)
-        task_records.append((
-            task_prac_id, plan_id, t["topic_id"], sched_date,
-            30, t.get("importance") or "medium", "pending", None,
-            "practice", 0, sched_date,
-            f"Topic-wise practice questions & comprehension check for {t['topic_name']}.",
-            "10:00", "10:30", f"Practice Drill: {t['topic_name']}"
-        ))
+Return ONLY valid JSON:
+{{
+  "strategy_summary": "Short tailored strategy overview",
+  "topics": [
+    {{
+      "topic_id": "id from input",
+      "priority": "high" | "medium" | "low",
+      "recommended_minutes": 30-90 (hard topics get 1.5x ~65m, medium 45m, easy 30m),
+      "study_focus": "Specific study tip & learning objective for this topic"
+    }}
+  ]
+}}
+"""
+            ai_res = await ai_manager.call_llm_json(
+                prompt,
+                system_instruction="You are an expert exam strategist. Return valid JSON only.",
+                user_key=active_key
+            )
+            if ai_res and isinstance(ai_res.get("topics"), list) and len(ai_res["topics"]) > 0:
+                plan_source = "live_ai"
+                for item in ai_res["topics"]:
+                    if isinstance(item, dict) and item.get("topic_id"):
+                        ai_guidance_by_topic[item["topic_id"]] = item
+        except Exception:
+            pass
 
-        if (i + 1) % 2 == 0:
-            date_idx += 1
-
-    # Buffer days revision tasks
-    buffer_curr = study_cutoff + timedelta(days=1)
-    rev_count = 1
-    while buffer_curr < target_date:
-        b_date_str = buffer_curr.strftime("%Y-%m-%d")
-        
-        task_rev_id = "spt_" + secrets.token_hex(6)
-        task_records.append((
-            task_rev_id, plan_id, topics[0]["topic_id"], b_date_str,
-            60, "high", "pending", None,
-            "revision", 0, b_date_str,
-            f"Comprehensive Spaced Revision Session #{rev_count}.",
-            "17:00", "18:00", f"Spaced Revision #{rev_count}"
-        ))
-
-        task_test_id = "spt_" + secrets.token_hex(6)
-        task_records.append((
-            task_test_id, plan_id, topics[-1]["topic_id"], b_date_str,
-            90, "high", "pending", None,
-            "mock_test", 0, b_date_str,
-            f"Full-Syllabus Mock Test & PYP Practice #{rev_count}.",
-            "18:30", "20:00", f"Full Mock Exam #{rev_count}"
-        ))
-
-        rev_count += 1
-        buffer_curr += timedelta(days=1)
+    task_records = _schedule_exam_tasks_with_two_revisions(
+        plan_id=plan_id,
+        topics=topics,
+        study_dates=study_dates,
+        target_date=target_date,
+        daily_mins=daily_mins,
+        ai_guidance_by_topic=ai_guidance_by_topic
+    )
 
     cursor.executemany("""
         INSERT INTO study_plan_tasks (
@@ -1012,11 +1383,22 @@ def create_adaptive_study_plan(req: AdaptivePlanCreateRequest, user: dict = Depe
     conn.commit()
     conn.close()
 
+    topics_per_day = round(len(topics) / max(1, len(study_dates)), 1)
+    r1_count = sum(1 for r in task_records if r[8] == "revision" and "(R1)" in r[14])
+    r2_count = sum(1 for r in task_records if r[8] == "revision" and "(R2)" in r[14])
+
     return {
         "success": True,
-        "message": f"Personalized study plan created with {len(task_records)} tasks.",
+        "analysis_source": plan_source,
+        "message": (
+            f"Personalized plan created with {len(task_records)} sessions: covers all {len(topics)} topics "
+            f"(~{topics_per_day}/day) plus {r1_count} R1 & {r2_count} R2 revisions before exam."
+        ),
         "plan_id": plan_id,
         "total_tasks": len(task_records),
+        "total_topics": len(topics),
+        "topics_per_day": topics_per_day,
+        "revisions_per_topic": 2,
         "days_available": len(study_dates),
         "buffer_days": buffer_days,
         "exam_date": target_date_str
@@ -1207,6 +1589,281 @@ def apply_smart_recovery_plan(recovery_id: str, req: RecoveryApplyRequest, user:
     return {
         "success": True,
         "message": f"Smart Recovery plan applied! {len(rescheduled)} tasks redistributed smoothly across future sessions."
+    }
+
+
+def reschedule_missed_study_plan(exam_id: str, user: dict):
+    """
+    Automatically reschedules all past-due pending tasks across remaining available
+    study dates before the exam, allocates non-overlapping timetable slots, and
+    keeps spaced R1/R2 revisions ordered after their corresponding concept class.
+    Updates both Study Planner and Timetable from the shared study_plan_tasks table.
+    """
+    conn = get_db()
+    cursor = conn.cursor()
+
+    cursor.execute("""
+        SELECT * FROM study_plans
+        WHERE exam_id = ? AND user_id = ? AND status = 'active'
+        ORDER BY created_at DESC LIMIT 1
+    """, (exam_id, user["id"]))
+    plan = cursor.fetchone()
+    if not plan:
+        conn.close()
+        raise HTTPException(status_code=404, detail="No active study plan found for this exam.")
+
+    plan_dict = dict(plan)
+    cursor.execute("SELECT * FROM exams WHERE id = ? AND user_id = ?", (exam_id, user["id"]))
+    exam_row = cursor.fetchone()
+
+    cursor.execute("""
+        SELECT COUNT(t.id) as cnt
+        FROM topics t
+        JOIN subjects s ON t.subject_id = s.id
+        WHERE s.exam_id = ?
+    """, (exam_id,))
+    cnt_row = cursor.fetchone()
+    total_exam_topics = int(cnt_row["cnt"] or 0) if cnt_row else 0
+
+    today = datetime.now().date()
+    today_str = today.strftime("%Y-%m-%d")
+
+    exam_date_str = (exam_row["exam_date"] if exam_row and exam_row["exam_date"] else None) or plan_dict.get("end_date")
+    try:
+        exam_dt = datetime.strptime(str(exam_date_str)[:10], "%Y-%m-%d").date() if exam_date_str else (today + timedelta(days=14))
+    except Exception:
+        exam_dt = today + timedelta(days=14)
+
+    last_usable_date = max(today, exam_dt - timedelta(days=1))
+
+    cursor.execute("""
+        SELECT spt.*, t.topic_name, s.subject_name
+        FROM study_plan_tasks spt
+        LEFT JOIN topics t ON spt.topic_id = t.id
+        LEFT JOIN subjects s ON t.subject_id = s.id
+        WHERE spt.study_plan_id = ? AND spt.scheduled_date < ? AND spt.status != 'completed'
+        ORDER BY spt.scheduled_date ASC,
+                 CASE spt.activity_type
+                    WHEN 'class' THEN 1
+                    WHEN 'ai_class' THEN 1
+                    WHEN 'learn_concept' THEN 1
+                    WHEN 'practice' THEN 2
+                    WHEN 'revision' THEN 3
+                    ELSE 4
+                 END ASC,
+                 CASE spt.priority WHEN 'high' THEN 1 WHEN 'medium' THEN 2 ELSE 3 END ASC
+    """, (plan["id"], today_str))
+    missed_tasks = [dict(r) for r in cursor.fetchall()]
+
+    if not missed_tasks:
+        cursor.execute("""
+            SELECT spt.*, t.topic_name, s.subject_name
+            FROM study_plan_tasks spt
+            LEFT JOIN topics t ON spt.topic_id = t.id
+            LEFT JOIN subjects s ON t.subject_id = s.id
+            WHERE spt.study_plan_id = ?
+            ORDER BY spt.scheduled_date ASC, COALESCE(spt.start_time, '09:00') ASC
+        """, (plan["id"],))
+        all_tasks = [dict(r) for r in cursor.fetchall()]
+        summary = _build_timetable_summary(exam_row, total_exam_topics, all_tasks)
+        conn.close()
+        return {
+            "success": True,
+            "rescheduled_count": 0,
+            "rescheduled_tasks": [],
+            "message": "No missed sessions found — your study plan and timetable are already on track.",
+            "plan_summary": summary
+        }
+
+    try:
+        avail_days_raw = json.loads(plan_dict.get("available_days") or '["mon","tue","wed","thu","fri","sat"]')
+        allowed_days = {str(d).lower()[:3] for d in avail_days_raw} if avail_days_raw else {"mon", "tue", "wed", "thu", "fri", "sat"}
+    except Exception:
+        allowed_days = {"mon", "tue", "wed", "thu", "fri", "sat"}
+
+    weekday_map = {0: "mon", 1: "tue", 2: "wed", 3: "thu", 4: "fri", 5: "sat", 6: "sun"}
+    candidate_dates: List[str] = []
+    curr_dt = today
+    while curr_dt <= last_usable_date:
+        if weekday_map[curr_dt.weekday()] in allowed_days:
+            candidate_dates.append(curr_dt.strftime("%Y-%m-%d"))
+        curr_dt += timedelta(days=1)
+
+    if not candidate_dates:
+        curr_dt = today
+        while curr_dt <= last_usable_date:
+            candidate_dates.append(curr_dt.strftime("%Y-%m-%d"))
+            curr_dt += timedelta(days=1)
+
+    daily_mins = max(60, int(plan_dict.get("daily_study_minutes") or 180))
+
+    cursor.execute("""
+        SELECT id, topic_id, scheduled_date, estimated_minutes, activity_type, title, start_time, end_time, notes, status
+        FROM study_plan_tasks
+        WHERE study_plan_id = ? AND NOT (scheduled_date < ? AND status != 'completed')
+        ORDER BY scheduled_date ASC, COALESCE(start_time, '09:00') ASC
+    """, (plan["id"], today_str))
+    existing_tasks = [dict(r) for r in cursor.fetchall()]
+
+    day_load_mins: Dict[str, int] = {d: 0 for d in candidate_dates}
+    day_slot_count: Dict[str, int] = {d: 0 for d in candidate_dates}
+    day_last_end_min: Dict[str, int] = {}
+    pending_revs_by_topic: Dict[str, List[Dict[str, Any]]] = {}
+
+    for t in existing_tasks:
+        sd = t.get("scheduled_date")
+        if not sd:
+            continue
+        if t.get("status") != "completed":
+            day_load_mins[sd] = day_load_mins.get(sd, 0) + int(t.get("estimated_minutes") or 45)
+        day_slot_count[sd] = day_slot_count.get(sd, 0) + 1
+        try:
+            end_str = (t.get("end_time") or "09:45")[:5]
+            eh, em = map(int, end_str.split(":"))
+            end_total = eh * 60 + em
+            if end_total > day_last_end_min.get(sd, 0):
+                day_last_end_min[sd] = end_total
+        except Exception:
+            pass
+        if (t.get("activity_type") or "") == "revision" and t.get("status") != "completed" and t.get("topic_id"):
+            pending_revs_by_topic.setdefault(t["topic_id"], []).append(t)
+
+    standard_slots = [
+        ("09:00", "09:45"), ("10:00", "10:45"), ("11:15", "12:00"),
+        ("14:30", "15:15"), ("15:45", "16:30"), ("17:00", "17:45"),
+        ("18:30", "19:15"), ("20:00", "20:45")
+    ]
+
+    def next_free_slot(date_str: str, duration_mins: int) -> tuple:
+        idx = day_slot_count.get(date_str, 0)
+        day_slot_count[date_str] = idx + 1
+        last_end = day_last_end_min.get(date_str, 0)
+        if idx < len(standard_slots):
+            cand_start = standard_slots[idx][0]
+            ch, cm = map(int, cand_start.split(":"))
+            start_min = max(ch * 60 + cm, (last_end + 15) if last_end > 0 else 9 * 60)
+        else:
+            start_min = max(14 * 60, (last_end + 15) if last_end > 0 else 9 * 60)
+        if start_min >= 22 * 60:
+            start_min = 20 * 60 + ((idx % 4) * 15)
+        end_min = min(23 * 60 + 45, start_min + max(15, duration_mins))
+        day_last_end_min[date_str] = max(last_end, end_min)
+        return f"{start_min // 60:02d}:{start_min % 60:02d}", f"{end_min // 60:02d}:{end_min % 60:02d}"
+
+    total_missed_mins = sum(int(t.get("estimated_minutes") or 45) for t in missed_tasks)
+    total_future_mins = sum(day_load_mins.get(d, 0) for d in candidate_dates)
+    adaptive_cap = max(daily_mins, math.ceil((total_future_mins + total_missed_mins) / max(1, len(candidate_dates))) + 25)
+
+    rescheduled_items = []
+    rescheduled_class_dates: Dict[str, str] = {}
+    now_str = datetime.now().isoformat()
+
+    for task in missed_tasks:
+        dur = int(task.get("estimated_minutes") or 45)
+        old_date = task.get("scheduled_date")
+
+        chosen_date = None
+        for d in candidate_dates:
+            if day_load_mins.get(d, 0) + dur <= adaptive_cap:
+                chosen_date = d
+                break
+        if not chosen_date:
+            chosen_date = min(candidate_dates, key=lambda d: day_load_mins.get(d, 0))
+
+        day_load_mins[chosen_date] = day_load_mins.get(chosen_date, 0) + dur
+        s_start, s_end = next_free_slot(chosen_date, dur)
+
+        curr_notes = task.get("notes") or ""
+        tag = f"[Rescheduled from {old_date} to {chosen_date}]"
+        new_notes = curr_notes if tag in curr_notes else (f"{curr_notes} {tag}".strip())
+
+        cursor.execute("""
+            UPDATE study_plan_tasks SET
+                original_date = COALESCE(original_date, scheduled_date),
+                scheduled_date = ?,
+                missed = 0,
+                start_time = ?,
+                end_time = ?,
+                notes = ?
+            WHERE id = ?
+        """, (chosen_date, s_start, s_end, new_notes, task["id"]))
+
+        if (task.get("activity_type") or "class") in ("class", "ai_class", "learn_concept") and task.get("topic_id"):
+            tid = task["topic_id"]
+            if tid not in rescheduled_class_dates or chosen_date > rescheduled_class_dates[tid]:
+                rescheduled_class_dates[tid] = chosen_date
+
+        rescheduled_items.append({
+            "task_id": task["id"],
+            "title": task.get("title") or task.get("topic_name") or "Study Session",
+            "old_date": old_date,
+            "new_date": chosen_date,
+            "start_time": s_start,
+            "end_time": s_end
+        })
+
+    # Keep R1/R2 spaced revisions strictly ordered after any newly rescheduled concept class
+    for tid, class_date_str in rescheduled_class_dates.items():
+        rev_list = pending_revs_by_topic.get(tid, [])
+        if not rev_list:
+            continue
+        class_dt = datetime.strptime(class_date_str, "%Y-%m-%d").date()
+        prev_rev_dt = class_dt
+        for idx_rev, rev in enumerate(rev_list):
+            try:
+                rev_dt = datetime.strptime(str(rev["scheduled_date"])[:10], "%Y-%m-%d").date()
+            except Exception:
+                rev_dt = prev_rev_dt
+            if rev_dt <= prev_rev_dt:
+                step_days = 2 if idx_rev == 0 else 3
+                new_rev_dt = min(last_usable_date, prev_rev_dt + timedelta(days=step_days))
+                if new_rev_dt <= prev_rev_dt and last_usable_date > prev_rev_dt:
+                    new_rev_dt = prev_rev_dt + timedelta(days=1)
+                new_rev_str = new_rev_dt.strftime("%Y-%m-%d")
+                if new_rev_str != rev["scheduled_date"]:
+                    r_start, r_end = next_free_slot(new_rev_str, int(rev.get("estimated_minutes") or 25))
+                    r_notes = rev.get("notes") or ""
+                    r_tag = f"[Revision aligned after class on {class_date_str}]"
+                    new_r_notes = r_notes if r_tag in r_notes else (f"{r_notes} {r_tag}".strip())
+                    cursor.execute("""
+                        UPDATE study_plan_tasks SET
+                            original_date = COALESCE(original_date, scheduled_date),
+                            scheduled_date = ?,
+                            missed = 0,
+                            start_time = ?,
+                            end_time = ?,
+                            notes = ?
+                        WHERE id = ?
+                    """, (new_rev_str, r_start, r_end, new_r_notes, rev["id"]))
+                    day_load_mins[new_rev_str] = day_load_mins.get(new_rev_str, 0) + int(rev.get("estimated_minutes") or 25)
+                prev_rev_dt = new_rev_dt
+            else:
+                prev_rev_dt = rev_dt
+
+    cursor.execute(
+        "UPDATE study_plans SET last_replan_at = ?, missed_tasks_count = 0 WHERE id = ?",
+        (now_str, plan["id"])
+    )
+    conn.commit()
+
+    cursor.execute("""
+        SELECT spt.*, t.topic_name, s.subject_name
+        FROM study_plan_tasks spt
+        LEFT JOIN topics t ON spt.topic_id = t.id
+        LEFT JOIN subjects s ON t.subject_id = s.id
+        WHERE spt.study_plan_id = ?
+        ORDER BY spt.scheduled_date ASC, COALESCE(spt.start_time, '09:00') ASC
+    """, (plan["id"],))
+    updated_tasks = [dict(r) for r in cursor.fetchall()]
+    plan_summary = _build_timetable_summary(exam_row, total_exam_topics, updated_tasks)
+
+    conn.close()
+    return {
+        "success": True,
+        "rescheduled_count": len(rescheduled_items),
+        "rescheduled_tasks": rescheduled_items,
+        "message": f"Automatically rescheduled {len(rescheduled_items)} missed study sessions across upcoming dates and updated your timetable.",
+        "plan_summary": plan_summary
     }
 
 

@@ -205,7 +205,7 @@ export const MyExamsView: React.FC<MyExamsViewProps> = ({
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))',
+            gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 320px), 1fr))',
             gap: '18px'
           }}
         >
@@ -315,6 +315,18 @@ export const MyExamsView: React.FC<MyExamsViewProps> = ({
                   </button>
 
                   <button
+                    className="btn sm secondary"
+                    onClick={() => {
+                      onSelectExam(exam);
+                      onNavigate('timetable');
+                    }}
+                    title="Open & Generate Timetable for this Exam"
+                    style={{ padding: '6px 10px', display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '12px' }}
+                  >
+                    <Icon name="clock" size={14} /> Timetable
+                  </button>
+
+                  <button
                     className="btn sm"
                     onClick={() => {
                       onSelectExam(exam);
@@ -380,7 +392,7 @@ export const MyExamsView: React.FC<MyExamsViewProps> = ({
               </div>
 
               {/* 2. Target Date & Category Row */}
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: '16px' }}>
+              <div className="responsive-2col" style={{ marginBottom: '16px' }}>
                 <div>
                   <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 600, marginBottom: '5px' }}>
                     Target Exam Date

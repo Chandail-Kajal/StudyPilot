@@ -209,7 +209,7 @@ export const SubjectsView: React.FC<SubjectsViewProps> = ({
                             <span className="pill">{stageName(tp.stage)}</span>
                             <span className={`pill ${nextClass}`}>{nextText}</span>
 
-                            <div style={{ marginLeft: 'auto', display: 'flex', gap: '6px' }}>
+                            <div style={{ marginLeft: 'auto', display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
                               {onStartTopicTest && (
                                 <button
                                   className="btn sm"

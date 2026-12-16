@@ -26,7 +26,12 @@ from services.lesson_decomposition_service import (
 )
 from services.content_quality_validator import PedagogicalContentValidator
 from timetable_generator import generate_full_study_timetable
-from services.study_service import complete_revision_session
+from services.study_service import (
+    complete_revision_session,
+    _schedule_exam_tasks_with_two_revisions,
+    _build_timetable_summary,
+    get_study_plan,
+)
 from database import get_db
 
 
@@ -259,6 +264,114 @@ class TestAdaptiveRevisionContract(unittest.TestCase):
         tomorrow_str = (datetime.now() + timedelta(days=1)).strftime("%Y-%m-%d")
         self.assertEqual(p["status"], "needs_revision")
         self.assertEqual(p["next_revision_date"], tomorrow_str)
+
+
+class TestTwoRevisionAndMissedRescheduleContract(unittest.TestCase):
+    def test_two_revisions_per_topic_and_missed_reschedule_sync(self):
+        today = datetime.now().date()
+        target_date = today + timedelta(days=12)
+        study_dates = [(today + timedelta(days=i)).strftime("%Y-%m-%d") for i in range(1, 9)]
+        sample_topics = [
+            {"topic_id": "t_1", "topic_name": "Normalization", "subject_name": "DBMS", "difficulty": "medium", "importance": "high"},
+            {"topic_id": "t_2", "topic_name": "Indexing & B-Trees", "subject_name": "DBMS", "difficulty": "hard", "importance": "high"},
+            {"topic_id": "t_3", "topic_name": "Transactions & ACID", "subject_name": "DBMS", "difficulty": "easy", "importance": "medium"},
+        ]
+
+        records = _schedule_exam_tasks_with_two_revisions(
+            plan_id="plan_unit_test",
+            topics=sample_topics,
+            study_dates=study_dates,
+            target_date=target_date,
+            daily_mins=180
+        )
+        # Convert tuple records to dicts matching _build_timetable_summary
+        tasks_dicts = [
+            {
+                "id": r[0], "study_plan_id": r[1], "topic_id": r[2],
+                "scheduled_date": r[3], "estimated_minutes": r[4],
+                "priority": r[5], "status": r[6], "activity_type": r[8],
+                "title": r[14]
+            }
+            for r in records
+        ]
+        summary = _build_timetable_summary({"exam_date": target_date.strftime("%Y-%m-%d")}, len(sample_topics), tasks_dicts)
+        self.assertEqual(summary["covered_syllabus_topics"], 3)
+        self.assertEqual(summary["r1_total"], 3)
+        self.assertEqual(summary["r2_total"], 3)
+        self.assertEqual(summary["min_revisions_per_topic"], 2)
+        self.assertGreater(summary["topics_per_day"], 0)
+        for t in tasks_dicts:
+            self.assertLess(t["scheduled_date"], target_date.strftime("%Y-%m-%d"))
+
+        # Integration test: auto-reschedule missed tasks in DB and reflect immediately in get_study_plan
+        conn = get_db()
+        cursor = conn.cursor()
+        cursor.execute("SELECT id FROM users LIMIT 1")
+        user_row = cursor.fetchone()
+        user_id = user_row["id"] if user_row else "user_default"
+        user = {"id": user_id, "goal_mins": 180}
+
+        exam_id = f"exam_resched_{secrets.token_hex(4)}"
+        subj_id = f"subj_resched_{secrets.token_hex(4)}"
+        topic_id = f"top_resched_{secrets.token_hex(4)}"
+        plan_id = f"plan_resched_{secrets.token_hex(4)}"
+        now_str = datetime.now().isoformat()
+        exam_date_str = target_date.strftime("%Y-%m-%d")
+        yesterday_str = (today - timedelta(days=1)).strftime("%Y-%m-%d")
+        two_days_ago_str = (today - timedelta(days=2)).strftime("%Y-%m-%d")
+        future_rev_str = (today + timedelta(days=5)).strftime("%Y-%m-%d")
+
+        try:
+            cursor.execute(
+                "INSERT INTO exams (id, user_id, exam_name, exam_date, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+                (exam_id, user_id, "Reschedule Verification Exam", exam_date_str, now_str, now_str)
+            )
+            cursor.execute(
+                "INSERT INTO subjects (id, exam_id, subject_name, display_order, created_at) VALUES (?, ?, ?, 1, ?)",
+                (subj_id, exam_id, "Algorithms", now_str)
+            )
+            cursor.execute(
+                "INSERT INTO topics (id, subject_id, topic_name, difficulty, importance, display_order, created_at, updated_at) VALUES (?, ?, ?, 'hard', 'high', 1, ?, ?)",
+                (topic_id, subj_id, "Dynamic Programming", now_str, now_str)
+            )
+            cursor.execute(
+                "INSERT INTO study_plans (id, user_id, exam_id, plan_name, start_date, end_date, daily_study_minutes, status, created_at) VALUES (?, ?, ?, ?, ?, ?, 180, 'active', ?)",
+                (plan_id, user_id, exam_id, "Sync Verification Plan", two_days_ago_str, exam_date_str, now_str)
+            )
+            # Insert missed class + missed R1 + upcoming R2
+            cursor.execute("""
+                INSERT INTO study_plan_tasks (id, study_plan_id, topic_id, scheduled_date, estimated_minutes, priority, status, activity_type, missed, start_time, end_time, title)
+                VALUES (?, ?, ?, ?, 45, 'high', 'pending', 'class', 1, '09:00', '09:45', 'AI Class: Dynamic Programming')
+            """, (f"spt_c_{secrets.token_hex(4)}", plan_id, topic_id, two_days_ago_str))
+            cursor.execute("""
+                INSERT INTO study_plan_tasks (id, study_plan_id, topic_id, scheduled_date, estimated_minutes, priority, status, activity_type, missed, start_time, end_time, title)
+                VALUES (?, ?, ?, ?, 25, 'medium', 'pending', 'revision', 1, '10:00', '10:25', 'Revision 1 (R1): Dynamic Programming')
+            """, (f"spt_r1_{secrets.token_hex(4)}", plan_id, topic_id, yesterday_str))
+            cursor.execute("""
+                INSERT INTO study_plan_tasks (id, study_plan_id, topic_id, scheduled_date, estimated_minutes, priority, status, activity_type, missed, start_time, end_time, title)
+                VALUES (?, ?, ?, ?, 25, 'high', 'pending', 'revision', 0, '11:15', '11:40', 'Revision 2 (R2): Dynamic Programming')
+            """, (f"spt_r2_{secrets.token_hex(4)}", plan_id, topic_id, future_rev_str))
+            conn.commit()
+            conn.close()
+
+            res = get_study_plan(exam_id=exam_id, user=user, auto_reschedule=True)
+            self.assertEqual(res["rescheduled_count"], 2)
+            self.assertEqual(res["missed_count"], 0)
+            today_str = today.strftime("%Y-%m-%d")
+            for task in res["tasks"]:
+                self.assertGreaterEqual(task["scheduled_date"], today_str)
+                self.assertLess(task["scheduled_date"], exam_date_str)
+            self.assertEqual(res["plan_summary"]["min_revisions_per_topic"], 2)
+        finally:
+            clean_conn = get_db()
+            c2 = clean_conn.cursor()
+            c2.execute("DELETE FROM study_plan_tasks WHERE study_plan_id = ?", (plan_id,))
+            c2.execute("DELETE FROM study_plans WHERE id = ?", (plan_id,))
+            c2.execute("DELETE FROM topics WHERE id = ?", (topic_id,))
+            c2.execute("DELETE FROM subjects WHERE id = ?", (subj_id,))
+            c2.execute("DELETE FROM exams WHERE id = ?", (exam_id,))
+            clean_conn.commit()
+            clean_conn.close()
 
 
 if __name__ == "__main__":

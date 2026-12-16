@@ -570,7 +570,8 @@ async def generate_educational_video_script(
     subject_name: str,
     exam_name: str,
     lesson_content: Optional[Dict[str, Any]] = None,
-    engine: str = "remotion"
+    engine: str = "remotion",
+    api_key: Optional[str] = None
 ) -> Dict[str, Any]:
     """
     Generates a progressive 5-scene educational animation package structured from Basic to Advanced:
@@ -875,7 +876,11 @@ async def generate_educational_video_script(
     }}
     """
 
-    ai_result = await ai_manager.call_llm_json(prompt, system_instruction="You are a professional educational video director. Always output valid JSON strictly adhering to schema.")
+    ai_result = await ai_manager.call_llm_json(
+        prompt,
+        system_instruction="You are a professional educational video director. Always output valid JSON strictly adhering to schema.",
+        user_key=api_key
+    )
     if ai_result and "scenes" in ai_result and len(ai_result["scenes"]) > 0:
         for sc in ai_result["scenes"]:
             sc_diag = sc.get("slide_content", {}).get("diagram_svg", "")
@@ -1241,7 +1246,8 @@ async def create_or_regenerate_video(
     topic_id: str,
     user_id: str,
     exam_id: Optional[str] = None,
-    engine: str = "remotion"
+    engine: str = "remotion",
+    api_key: Optional[str] = None
 ) -> Dict[str, Any]:
     """
     Orchestrates the entire video generation workflow:
@@ -1307,7 +1313,7 @@ async def create_or_regenerate_video(
 
     try:
         # Step 1: Generate educational script with scenes
-        script_data = await generate_educational_video_script(topic_name, subject_name, exam_name, engine=engine)
+        script_data = await generate_educational_video_script(topic_name, subject_name, exam_name, engine=engine, api_key=api_key)
         scenes = script_data.get("scenes", [])
         total_duration = float(script_data.get("total_duration", 90))
 

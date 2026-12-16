@@ -280,8 +280,9 @@ export default function StudyPilotApp() {
   };
 
   // Navigation Switcher (strictly guards private user dashboard and learning data)
-  const navigateTo = (view: string) => {
-    if (!token && !['login', 'register', 'forgot'].includes(view)) {
+  const navigateTo = (view: string, overrideToken?: string) => {
+    const effectiveToken = overrideToken || token || getStoredAuth()?.token;
+    if (!effectiveToken && !['login', 'register', 'forgot'].includes(view)) {
       setAuthInitialMode('login');
       setAuthModalOpen(true);
       showToast('Please sign in to access your personal dashboard and study records.');
@@ -815,7 +816,7 @@ export default function StudyPilotApp() {
     setSyncStatus('synced');
     showToast(res.message || `Welcome back, ${res.user.name}!`);
     await fetchExams(res.token);
-    navigateTo('dashboard');
+    navigateTo('dashboard', res.token);
   };
 
   const handleRegister = async (data: any) => {
@@ -830,7 +831,7 @@ export default function StudyPilotApp() {
     setSyncStatus('synced');
     showToast(res.message || 'Account created successfully!');
     await fetchExams(res.token);
-    navigateTo('dashboard');
+    navigateTo('dashboard', res.token);
   };
 
   const handleForgotPassword = async (email: string) => {
@@ -1089,9 +1090,35 @@ export default function StudyPilotApp() {
                 Switch &rarr;
               </button>
             </div>
-            <div style={{ fontSize: '13px', fontWeight: 700, color: 'var(--ink)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-              {activeExam.exam_name}
-            </div>
+            {allExams.length > 1 ? (
+              <select
+                value={activeExam.id}
+                onChange={(e) => {
+                  const found = allExams.find(ex => ex.id === e.target.value);
+                  if (found) setActiveExam(found);
+                }}
+                aria-label="Active Examination"
+                style={{
+                  width: '100%',
+                  fontSize: '12.5px',
+                  fontWeight: 700,
+                  color: 'var(--ink)',
+                  background: 'var(--surface)',
+                  border: '1px solid var(--line)',
+                  borderRadius: '8px',
+                  padding: '5px 8px',
+                  marginTop: '2px'
+                }}
+              >
+                {allExams.map(ex => (
+                  <option key={ex.id} value={ex.id}>{ex.exam_name}</option>
+                ))}
+              </select>
+            ) : (
+              <div style={{ fontSize: '13px', fontWeight: 700, color: 'var(--ink)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                {activeExam.exam_name}
+              </div>
+            )}
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: '6px', gap: '8px' }}>
               <div style={{ flex: 1, height: '5px', borderRadius: '99px', background: 'var(--surface)', overflow: 'hidden', border: '1px solid var(--line)' }}>
                 <div
@@ -1118,7 +1145,7 @@ export default function StudyPilotApp() {
         ) : null}
 
         {/* Grouped Navigation Categories */}
-        <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '2px', padding: '2px 0 8px' }}>
+        <div className="nav-list-scroll">
           <div className="nav-section-title">Workspace</div>
 
           <button
@@ -1279,7 +1306,7 @@ export default function StudyPilotApp() {
       <main className="main-content">
         {/* Glassmorphic Sticky Top Command Bar */}
         <header className="top-bar-pro">
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+          <div className="topbar-left">
             <button
               className="tbtn iconly mobile-menu-btn"
               style={{ display: 'none', height: '38px', width: '38px' }}
@@ -1290,13 +1317,13 @@ export default function StudyPilotApp() {
             </button>
 
             <div className="breadcrumb-pill">
-              <span style={{ opacity: 0.7 }} className="hidden md:inline">StudyPilot</span>
-              <span style={{ opacity: 0.4 }} className="hidden md:inline">/</span>
+              <span style={{ opacity: 0.7 }} className="hide-tablet-down">StudyPilot</span>
+              <span style={{ opacity: 0.4 }} className="hide-tablet-down">/</span>
               <strong>{VIEW_LABELS[activeView] || 'Workspace'}</strong>
             </div>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'nowrap' }}>
+          <div className="topbar-actions">
             {/* Interactive Command Palette Trigger */}
             <button
               className="cmd-trigger"
@@ -1321,7 +1348,7 @@ export default function StudyPilotApp() {
               </button>
             ) : activeView !== 'focus' ? (
               <button
-                className="tbtn hidden lg:inline-flex"
+                className="tbtn hide-tablet-down"
                 style={{ height: '38px', fontSize: '13px', padding: '0 12px' }}
                 onClick={handleStartQuickFocus}
                 title="Start a 25-minute deep-work Pomodoro session"
@@ -1340,7 +1367,7 @@ export default function StudyPilotApp() {
                   if (selected) setActiveExam(selected);
                 }}
                 aria-label="Switch active exam"
-                className="exam-select-pro hidden sm:block"
+                className="exam-select-pro hide-mobile"
               >
                 {allExams.map(ex => (
                   <option key={ex.id} value={ex.id}>
@@ -1420,7 +1447,7 @@ export default function StudyPilotApp() {
 
             {/* Settings Modal Trigger */}
             <button
-              className="tbtn iconly hidden sm:inline-flex"
+              className="tbtn iconly hide-mobile"
               style={{ height: '38px', width: '38px' }}
               onClick={() => setSettingsModalOpen(true)}
               aria-label="Open settings"
@@ -1440,7 +1467,7 @@ export default function StudyPilotApp() {
                 <div className="user-avatar-circle">
                   {getInitials(user.name)}
                 </div>
-                <span className="hidden md:inline" style={{ maxWidth: '100px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: '13px' }}>
+                <span className="hide-tablet-down" style={{ maxWidth: '100px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: '13px' }}>
                   {user.name.split(' ')[0]}
                 </span>
               </button>
@@ -1598,6 +1625,8 @@ export default function StudyPilotApp() {
           <TimetableScheduleView
             token={token}
             activeExam={activeExam}
+            allExams={allExams}
+            onSelectExam={(ex) => setActiveExam(ex)}
             onNavigate={navigateTo}
             showToast={showToast}
             onOpenTopicStudio={handleOpenTopicStudio}
@@ -1795,6 +1824,7 @@ export default function StudyPilotApp() {
         {activeView === 'ai' && (
           <AIAgentView
             plan={plan}
+            activeExam={activeExam}
             token={token}
             onApplyPlanTasks={handleApplyAITasks}
             onUpdateTopicStage={handleUpdateTopicStageFromTest}

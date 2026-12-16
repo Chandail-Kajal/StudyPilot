@@ -10,7 +10,7 @@ body.light {
   --surface: #FFFFFF;
   --surface2: #F8FAFC;
   --surface-hover: #FFFFFF;
-  --surface-glass: rgba(255, 255, 255, 0.84);
+  --surface-glass: rgba(255, 255, 255, 0.96);
   --ink: #0F172A;
   --text: #0F172A;
   --muted: #64748B;
@@ -34,6 +34,9 @@ body.light {
   --f-display: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
   --f-body: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
   --f-mono: 'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace;
+  --hover-surface: #FFFFFF;
+  --hover-ink: #0F172A;
+  --hover-border: #CBD5E1;
   color-scheme: light;
 }
 
@@ -46,7 +49,7 @@ body.dark {
   --surface: #0F172A;
   --surface2: #162033;
   --surface-hover: #080C14;
-  --surface-glass: rgba(15, 23, 42, 0.80);
+  --surface-glass: rgba(15, 23, 42, 0.96);
   --ink: #F1F5F9;
   --text: #F1F5F9;
   --muted: #94A3B8;
@@ -67,6 +70,9 @@ body.dark {
   --crit-soft: rgba(248, 113, 113, 0.16);
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 8px 24px rgba(0, 0, 0, 0.25);
   --shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.50), 0 4px 12px rgba(0, 0, 0, 0.30);
+  --hover-surface: #1E293B;
+  --hover-ink: #F8FAFC;
+  --hover-border: #334155;
   color-scheme: dark;
 }
 
@@ -163,6 +169,9 @@ body.dark {
     --crit-soft: rgba(248, 113, 113, 0.16);
     --shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 8px 24px rgba(0, 0, 0, 0.25);
     --shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.50), 0 4px 12px rgba(0, 0, 0, 0.30);
+    --hover-surface: #1E293B;
+    --hover-ink: #F8FAFC;
+    --hover-border: #334155;
     color-scheme: dark;
   }
 }
@@ -217,6 +226,13 @@ button {
 .ic {
   flex: none;
   display: block;
+  shape-rendering: geometricPrecision;
+}
+
+svg[fill="none"],
+svg[fill="none"] :not([fill="currentColor"]) {
+  fill: none !important;
+  shape-rendering: geometricPrecision;
 }
 
 /* App container - Clean workspace shell with collapsible sidebar */
@@ -224,9 +240,11 @@ button {
   display: grid;
   grid-template-columns: 268px minmax(0, 1fr);
   gap: 24px;
+  width: 100%;
   max-width: 100%;
+  overflow-x: clip;
   margin: 0;
-  padding: 16px 28px 32px 18px;
+  padding: 20px 24px 36px 24px;
   min-height: 100vh;
   box-sizing: border-box;
   transition: grid-template-columns 0.26s cubic-bezier(0.22, 1, 0.36, 1);
@@ -301,8 +319,9 @@ button {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 11px;
-  padding: 9.5px 12px;
+  gap: 12px;
+  padding: 10.5px 12px;
+  min-height: 41px;
   border: 0;
   background: transparent;
   border-radius: 10px;
@@ -332,8 +351,8 @@ button {
 }
 
 .navbtn:hover {
-  background: #FFFFFF !important;
-  color: #000000 !important;
+  background: var(--hover-surface) !important;
+  color: var(--hover-ink) !important;
   transform: translateX(4px);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
 }
@@ -341,8 +360,7 @@ button {
 .navbtn:hover .ic,
 .navbtn:hover .lbl,
 .navbtn:hover span {
-  transform: scale(1.12);
-  color: #000000 !important;
+  color: var(--hover-ink) !important;
 }
 
 .navbtn:active {
@@ -2213,10 +2231,24 @@ label.f {
   text-transform: uppercase;
   letter-spacing: 0.09em;
   color: var(--muted);
-  padding: 10px 12px 4px;
+  margin-top: 8px;
+  padding: 10px 12px 6px;
   opacity: 0.78;
   user-select: none;
   white-space: nowrap;
+}
+
+.nav-section-title:first-child {
+  margin-top: 2px;
+}
+
+.nav-list-scroll {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 6px 2px 14px;
 }
 
 .sidebar-exam-card {
@@ -2505,13 +2537,13 @@ label.f {
 
 .cmd-item:hover,
 .cmd-item.selected {
-  background: #FFFFFF !important;
-  color: #000000 !important;
+  background: var(--hover-surface) !important;
+  color: var(--hover-ink) !important;
 }
 
 .cmd-item:hover *,
 .cmd-item.selected * {
-  color: #000000 !important;
+  color: var(--hover-ink) !important;
 }
 
 .cmd-item-icon {
@@ -2727,11 +2759,12 @@ label.f {
 }
 
 /* ==========================================================================
-   Universal Rule: On hover, all buttons and interactive elements have
-   crisp pure WHITE background (#FFFFFF) and pure BLACK text & icons (#000000).
+   Theme-Aware Hover Rules:
+   - Light theme: crisp white hover surface with dark text & sharp icons (#0F172A)
+   - Dark theme: elevated dark hover surface with light text & sharp icons (#F8FAFC)
    ========================================================================== */
 
-/* 1. Global Interactive Elements: Text & Icons turn solid black on hover */
+/* 1. Text & SVG stroke color adapts to active theme (without corrupting SVG fill="none") */
 button:hover,
 button:hover *,
 .btn:hover,
@@ -2762,12 +2795,8 @@ button:hover *,
 .day-header:hover *,
 .theme-segment-btn:hover,
 .theme-segment-btn:hover *,
-.theme-segment-btn.active,
-.theme-segment-btn.active *,
 .cmd-item:hover,
 .cmd-item:hover *,
-.cmd-item.selected,
-.cmd-item.selected *,
 .chip:hover,
 .chip:hover *,
 .addslot:hover,
@@ -2784,12 +2813,35 @@ a:hover *,
 [role="button"]:hover *,
 [class*="hover:"]:hover,
 [class*="hover:"]:hover * {
-  color: #000000 !important;
-  fill: #000000 !important;
-  stroke: #000000 !important;
+  color: var(--hover-ink) !important;
 }
 
-/* 2. Pure WHITE background on hover for all buttons and interactive elements */
+/* Keep SVG stroke icons razor-sharp and never blob-filled on hover */
+button:hover svg.ic,
+.btn:hover svg.ic,
+.tbtn:hover svg.ic,
+.navbtn:hover svg.ic,
+.iconbtn:hover svg.ic,
+.theme-segment-btn:hover svg.ic,
+.cmd-trigger:hover svg.ic,
+a:hover svg.ic,
+[role="button"]:hover svg.ic {
+  stroke: var(--hover-ink) !important;
+  fill: none !important;
+  shape-rendering: geometricPrecision;
+}
+
+/* Active theme segment retains clean theme foreground color */
+.theme-segment-btn.active {
+  background: var(--surface) !important;
+  color: var(--accent) !important;
+}
+.theme-segment-btn.active svg.ic {
+  stroke: var(--accent) !important;
+  fill: none !important;
+}
+
+/* 2. Theme-aware hover surface for interactive buttons */
 button:not(:disabled):hover,
 .btn:not(:disabled):hover,
 .btn.primary:not(:disabled):hover,
@@ -2805,30 +2857,544 @@ button:not(:disabled):hover,
 .filter-tab-btn:hover,
 .day-header:hover,
 .theme-segment-btn:hover,
-.theme-segment-btn.active,
 .cmd-item:hover,
 .chip:hover,
 .addslot:hover,
 [role="button"]:hover,
 [class*="hover:bg-"]:hover {
-  background: #FFFFFF !important;
-  background-color: #FFFFFF !important;
+  background: var(--hover-surface) !important;
+  background-color: var(--hover-surface) !important;
   background-image: none !important;
-  border-color: #CBD5E1 !important;
+  border-color: var(--hover-border) !important;
   filter: none !important;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12) !important;
 }
 
-/* 3. Table Rows on hover: Pure white background with black text */
+/* 3. Table Rows on hover: Theme-aware background and crisp text/icons */
 tbody tr:hover,
 tbody tr:hover td {
-  background: #FFFFFF !important;
-  color: #000000 !important;
+  background: var(--hover-surface) !important;
+  color: var(--hover-ink) !important;
 }
 tbody tr:hover td * {
-  color: #000000 !important;
-  fill: #000000 !important;
-  stroke: #000000 !important;
+  color: var(--hover-ink) !important;
+}
+tbody tr:hover td svg.ic {
+  stroke: var(--hover-ink) !important;
+  fill: none !important;
+}
+
+/* ========================================================================= */
+/* UNIVERSAL RESPONSIVE UTILITIES (MOBILE / TABLET / DESKTOP / ULTRAWIDE)    */
+/* ========================================================================= */
+
+html,
+body {
+  max-width: 100%;
+  overflow-x: clip;
+}
+
+.main-content,
+.view-stage,
+.view-container {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.view-container {
+  padding: 4px 0 !important;
+}
+
+.view-container svg {
+  max-width: 100%;
+  height: auto;
+}
+
+.responsive-split-aside {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 24px;
+  align-items: start;
+}
+
+.responsive-split-aside-300 {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 20px;
+  align-items: start;
+}
+
+.responsive-split-sidebar {
+  display: grid;
+  grid-template-columns: minmax(260px, 320px) minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.responsive-split-wide {
+  display: grid;
+  grid-template-columns: minmax(0, 1.8fr) minmax(0, 1.2fr);
+  gap: 24px;
+  align-items: start;
+}
+
+.responsive-2col {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.responsive-3col {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.responsive-cbt-grid {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  overflow: hidden;
+  min-height: 0;
+}
+
+.responsive-cbt-main {
+  padding: 28px 36px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-width: 0;
+}
+
+.responsive-cbt-aside {
+  width: 100%;
+  min-width: 0;
+  background: var(--surface);
+  border-left: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow-y: auto;
+  padding: 18px;
+}
+
+.timetable-week-scroll {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  padding-bottom: 6px;
+}
+
+.timetable-week-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(145px, 1fr));
+  gap: 10px;
+  min-width: 980px;
+}
+
+.topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+}
+
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.hide-tablet-down,
+.hide-mobile {
+  /* visible by default on desktop */
+}
+
+/* Tablet & Small Laptop (<= 1120px) */
+@media (max-width: 1120px) {
+  .app-container,
+  .app-container.sidebar-collapsed {
+    gap: 18px;
+    padding: 16px 20px 28px 20px;
+  }
+  .responsive-split-aside {
+    grid-template-columns: minmax(0, 1fr) 300px;
+    gap: 18px;
+  }
+}
+
+/* Tablet Portrait & Phablet (<= 960px): Drawer Sidebar + Single-Column Splits */
+@media (max-width: 960px) {
+  .hide-tablet-down {
+    display: none !important;
+  }
+  .app-container,
+  .app-container.sidebar-collapsed {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+    padding: 14px 18px 32px 18px;
+  }
+  .side-nav {
+    position: fixed;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 286px;
+    max-width: 85vw;
+    height: 100dvh;
+    padding: 16px 14px max(22px, env(safe-area-inset-bottom)) !important;
+    gap: 8px;
+    border-radius: 0 20px 20px 0;
+    transform: translateX(-105%);
+    z-index: 70;
+    box-shadow: var(--shadow-lg);
+  }
+  .nav-list-scroll {
+    gap: 7px;
+    padding: 8px 2px 18px;
+  }
+  .side-nav .nav-section-title {
+    margin-top: 12px;
+    padding: 10px 12px 6px;
+  }
+  .side-nav .navbtn {
+    min-height: 44px;
+    padding: 11px 14px;
+  }
+  .side-nav.mobile-open {
+    transform: translateX(0);
+  }
+  .mobile-menu-btn {
+    display: inline-flex !important;
+    flex-shrink: 0;
+  }
+  .desktop-collapse-btn {
+    display: none !important;
+  }
+  .cmd-trigger-label,
+  .cmd-trigger-kbd {
+    display: none !important;
+  }
+  .cmd-trigger {
+    width: 38px;
+    padding: 0;
+    justify-content: center;
+  }
+  .responsive-split-aside,
+  .responsive-split-aside-300,
+  .responsive-split-sidebar,
+  .responsive-split-wide,
+  .todaygrid {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 16px;
+  }
+  .responsive-cbt-grid {
+    grid-template-columns: minmax(0, 1fr);
+    overflow-y: auto;
+  }
+  .responsive-cbt-main {
+    padding: 18px 16px;
+    overflow-y: visible;
+  }
+  .responsive-cbt-aside {
+    border-left: 0;
+    border-top: 1px solid var(--line);
+    overflow-y: visible;
+  }
+}
+
+/* Mobile Devices (<= 640px) */
+@media (max-width: 640px) {
+  .hide-mobile {
+    display: none !important;
+  }
+  .app-container,
+  .app-container.sidebar-collapsed {
+    padding: 12px 14px 28px 14px;
+    gap: 14px;
+  }
+  .top-bar-pro {
+    top: 8px;
+    padding: 8px 12px;
+    gap: 8px;
+    border-radius: 14px;
+    min-height: 48px;
+    overflow: visible;
+  }
+  .topbar-left {
+    gap: 6px;
+  }
+  .topbar-actions {
+    gap: 5px;
+  }
+  .top-bar-pro .tbtn,
+  .top-bar-pro .cmd-trigger,
+  .top-bar-pro .mobile-menu-btn {
+    height: 34px !important;
+    min-height: 34px !important;
+  }
+  .top-bar-pro .tbtn.iconly,
+  .top-bar-pro .cmd-trigger,
+  .top-bar-pro .mobile-menu-btn {
+    width: 34px !important;
+    padding: 0 !important;
+  }
+  .top-bar-pro .theme-segmented-switch {
+    height: 34px;
+    padding: 2px;
+    gap: 2px;
+  }
+  .top-bar-pro .theme-segment-btn {
+    width: 28px;
+    height: 28px;
+  }
+  .top-bar-pro .user-pill-btn {
+    height: 34px !important;
+    width: 34px !important;
+    padding: 0 !important;
+    justify-content: center;
+    border-radius: 50%;
+  }
+  .breadcrumb-pill {
+    font-size: 13px;
+  }
+  .breadcrumb-pill strong {
+    font-size: 13px;
+    max-width: 100%;
+    display: block;
+  }
+  .view-container {
+    padding: 4px 0 !important;
+  }
+  .btn {
+    white-space: normal;
+    text-align: center;
+    height: auto;
+    min-height: 36px;
+    padding: 7px 12px;
+    max-width: 100%;
+    line-height: 1.25;
+  }
+  .view-container h1 {
+    font-size: 21px !important;
+    line-height: 1.25;
+  }
+  .card {
+    border-radius: 14px;
+    padding: 16px 14px;
+  }
+  .modal {
+    width: calc(100vw - 20px) !important;
+    max-width: calc(100vw - 20px) !important;
+    max-height: 90dvh;
+    overflow-y: auto;
+    padding: 18px 16px !important;
+  }
+  .responsive-2col {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  .responsive-3col {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .accent-popover {
+    right: -36px;
+    width: min(230px, 86vw);
+  }
+}
+
+/* Very Small Mobile Screens (<= 420px) */
+@media (max-width: 420px) {
+  .responsive-3col {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .top-bar-pro .chiptimer {
+    padding: 0 8px !important;
+    font-size: 11px !important;
+  }
+}
+
+/* ========================================================================= */
+/* STUDY PLANNER TASK CARD RESPONSIVE ALIGNMENT                              */
+/* ========================================================================= */
+
+.planner-date-card {
+  border-radius: 16px;
+  padding: 20px;
+}
+
+.planner-task-row {
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  padding: 14px 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  transition: all 0.2s ease;
+}
+
+.planner-task-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1 1 0%;
+  min-width: 0;
+}
+
+.planner-task-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.planner-task-badges {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-left: 36px;
+}
+
+.planner-task-meta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--muted);
+  padding-left: 36px;
+}
+
+.planner-task-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+@media (max-width: 720px) {
+  .planner-hero-card {
+    padding: 20px 16px !important;
+    border-radius: 16px !important;
+  }
+  .planner-date-card {
+    padding: 16px 14px !important;
+  }
+  .planner-task-row {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 14px 14px;
+    gap: 12px;
+  }
+  .planner-task-badges,
+  .planner-task-meta {
+    padding-left: 0;
+  }
+  .planner-task-actions {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(90px, 1fr));
+    width: 100%;
+    padding-top: 10px;
+    border-top: 1px solid var(--line);
+    gap: 8px;
+  }
+  .planner-task-actions .btn {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
+/* ========================================================================= */
+/* SUBJECT & TOPIC HIERARCHY RESPONSIVE LAYOUT                               */
+/* ========================================================================= */
+
+.syllabus-subject-card {
+  padding: 24px;
+  overflow: hidden;
+}
+
+.syllabus-unit-card {
+  background: var(--bg);
+  border-radius: 10px;
+  padding: 16px;
+  border: 1px solid var(--border);
+}
+
+.syllabus-chapter-wrap {
+  margin-left: 16px;
+  margin-bottom: 12px;
+}
+
+.syllabus-topics-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-left: 12px;
+}
+
+.syllabus-topic-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: 13px;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.syllabus-topic-info {
+  flex: 1 1 0%;
+  min-width: 0;
+  word-break: break-word;
+}
+
+.syllabus-topic-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 680px) {
+  .syllabus-subject-card {
+    padding: 16px 14px !important;
+  }
+  .syllabus-unit-card {
+    padding: 14px 12px;
+  }
+  .syllabus-chapter-wrap {
+    margin-left: 0;
+    margin-bottom: 12px;
+  }
+  .syllabus-topics-list {
+    margin-left: 0;
+    gap: 8px;
+  }
+  .syllabus-topic-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    padding: 14px;
+  }
+  .syllabus-topic-actions {
+    width: 100%;
+    justify-content: space-between;
+    padding-top: 8px;
+    border-top: 1px solid var(--line);
+    gap: 6px;
+  }
 }
 
 

@@ -272,7 +272,7 @@ export const AIPredictedPaperView: React.FC<AIPredictedPaperViewProps> = ({
         </div>
 
         {/* CBT Body: Question Area (left) + Question Palette (right) */}
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 300px', gap: '20px' }}>
+        <div className="responsive-split-aside-300">
           {/* Question Box */}
           {currentQ && (
             <div className="card" style={{ padding: '24px', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
@@ -752,7 +752,7 @@ export const AIPredictedPaperView: React.FC<AIPredictedPaperViewProps> = ({
                 </select>
               </label>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+              <div className="responsive-2col">
                 <label style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '13px', fontWeight: 600 }}>
                   Questions Count
                   <input

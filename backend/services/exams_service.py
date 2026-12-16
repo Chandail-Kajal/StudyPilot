@@ -177,11 +177,32 @@ async def create_exam_with_syllabus(
         if file_format in allowed_exts:
             content_bytes = await file.read()
             if content_bytes and len(content_bytes) > 0:
+                unstructured_exts = {"pdf", "txt", "docx", "png", "jpg", "jpeg", "webp"}
+                preparsed_rows = None
+                analysis_source = "structured_file"
+                if file_format in unstructured_exts:
+                    raw_text = extract_unstructured_syllabus_text(content_bytes, file_format)
+                    mime_map = {
+                        "pdf": "application/pdf",
+                        "png": "image/png",
+                        "jpg": "image/jpeg",
+                        "jpeg": "image/jpeg",
+                        "webp": "image/webp",
+                    }
+                    preparsed_rows, analysis_source = await syllabus_parser.analyze_unstructured_rows(
+                        raw_text,
+                        exam_name=name,
+                        api_key=resolve_api_key(None, user),
+                        file_bytes=content_bytes,
+                        mime_type=mime_map.get(file_format)
+                    )
                 preview_res = syllabus_parser.parse_and_preview_syllabus(
                     file_bytes=content_bytes,
                     filename=file_name,
                     exam_name=name,
-                    scope="complete"
+                    scope="complete",
+                    preparsed_rows=preparsed_rows,
+                    analysis_source=analysis_source
                 )
 
     return {
@@ -318,7 +339,7 @@ async def syllabus_upload_preview(
     file: UploadFile = File(...),
     exam_id: Optional[str] = Form(None),
     exam_name: Optional[str] = Form(None),
-    scope: Optional[str] = Form("complete"), # "complete" or "subject"
+    scope: Optional[str] = Form("complete"), # "complete" or "subject"  `                                                           `
     subject_name: Optional[str] = Form(None),
     column_mapping: Optional[str] = Form(None),
     user: dict = Depends(get_current_user)
@@ -373,14 +394,23 @@ async def syllabus_upload_preview(
         if ext == "doc":
             raise HTTPException(status_code=400, detail="Legacy .doc files are not supported. Save the syllabus as .docx and upload it again.")
         raw_text = extract_unstructured_syllabus_text(content_bytes, ext)
-        if not raw_text.strip():
-            raise HTTPException(status_code=400, detail="No readable syllabus text was found in the uploaded file.")
+        mime_map = {
+            "pdf": "application/pdf",
+            "png": "image/png",
+            "jpg": "image/jpeg",
+            "jpeg": "image/jpeg",
+            "webp": "image/webp",
+        }
         preparsed_rows, analysis_source = await syllabus_parser.analyze_unstructured_rows(
             raw_text,
             exam_name=active_exam_name,
             fallback_subject=subject_name,
-            api_key=resolve_api_key(None, user)
+            api_key=resolve_api_key(None, user),
+            file_bytes=content_bytes,
+            mime_type=mime_map.get(ext)
         )
+        if not raw_text.strip() and not preparsed_rows:
+            raise HTTPException(status_code=400, detail="No readable syllabus text was found in the uploaded file.")
 
     preview_res = syllabus_parser.parse_and_preview_syllabus(
         file_bytes=content_bytes,

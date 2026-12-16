@@ -6,6 +6,7 @@ if hasattr(sys.stdout, 'reconfigure'):
     sys.stdout.reconfigure(encoding='utf-8')
 
 import json
+from datetime import datetime, timedelta
 from fastapi.testclient import TestClient
 from main import app
 
@@ -31,12 +32,13 @@ def run_comprehensive_tests():
         {"name": "M.Sc Computer Science", "category": "Postgraduate", "level": "postgraduate", "depth": "comprehensive"},
         {"name": "UGC NET Paper 1 & 2", "category": "Competitive", "level": "competitive", "depth": "in_depth"}
     ]
+    future_exam_date = (datetime.now() + timedelta(days=45)).strftime("%Y-%m-%d")
     created_exam_ids = []
     for item in levels_to_test:
         payload = {
             "exam_name": item["name"],
             "exam_category": item["category"],
-            "exam_date": "2026-12-15",
+            "exam_date": future_exam_date,
             "education_level": item["level"],
             "learning_preferences": {"depth": item["depth"]}
         }
@@ -129,6 +131,7 @@ def run_comprehensive_tests():
     print("\n[7] Testing Adaptive Study Planner & Recovery Analysis...")
     plan_payload = {
         "exam_id": "exam_ugc_net",
+        "exam_date": future_exam_date,
         "daily_study_hours": 3.0,
         "buffer_days": 3,
         "learning_pace": "moderate"
@@ -231,6 +234,10 @@ def run_comprehensive_tests():
     max_marks = total_q * 2.0
     pct = round((marks / max_marks) * 100, 1)
     print(f"  -> Verified CBT Scoring Engine: Correct={correct_count}, Wrong={wrong_count}, Marks={marks}/{max_marks} ({pct}%)")
+
+    # Clean up temporary test exams created in step [2] so demo account stays tidy
+    for eid in created_exam_ids:
+        client.delete(f"/api/exams/{eid}", headers=auth_headers)
 
     print("\n" + "=" * 70)
     print("ALL 10 VERIFICATION PHASES PASSED WITH 100% SUCCESS!")

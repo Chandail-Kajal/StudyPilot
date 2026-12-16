@@ -9,8 +9,8 @@ router = APIRouter()
 
 
 @router.get("/api/learning/topic/{topic_id}")
-async def get_interactive_topic_studio(topic_id: str, user: dict = Depends(get_current_user)):
-    return await learning_service.get_interactive_topic_studio(topic_id, user)
+async def get_interactive_topic_studio(topic_id: str, regenerate: bool = False, user: dict = Depends(get_current_user)):
+    return await learning_service.get_interactive_topic_studio(topic_id, user, regenerate=regenerate)
 
 
 @router.post("/api/learning/topic/{topic_id}/interaction")

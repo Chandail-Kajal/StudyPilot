@@ -9,8 +9,8 @@ router = APIRouter()
 
 
 @router.get("/api/study-plans/{exam_id}")
-def get_study_plan(exam_id: str, user: dict = Depends(get_current_user)):
-    return study_service.get_study_plan(exam_id, user)
+def get_study_plan(exam_id: str, auto_reschedule: bool = False, user: dict = Depends(get_current_user)):
+    return study_service.get_study_plan(exam_id, user, auto_reschedule=auto_reschedule)
 
 
 @router.put("/api/study-plans/tasks/{task_id}")
@@ -59,8 +59,8 @@ def configure_mock_test(req: TestConfigureRequest, user: dict = Depends(get_curr
 
 
 @router.get("/api/tests/{test_id}/start")
-def start_test_attempt(test_id: str, user: dict = Depends(get_current_user)):
-    return study_service.start_test_attempt(test_id, user)
+async def start_test_attempt(test_id: str, user: dict = Depends(get_current_user)):
+    return await study_service.start_test_attempt(test_id, user)
 
 
 @router.post("/api/tests/{test_id}/submit")
@@ -89,8 +89,8 @@ def trigger_database_seed():
 
 
 @router.post("/api/planner/adaptive-create")
-def create_adaptive_study_plan(req: AdaptivePlanCreateRequest, user: dict = Depends(get_current_user)):
-    return study_service.create_adaptive_study_plan(req, user)
+async def create_adaptive_study_plan(req: AdaptivePlanCreateRequest, user: dict = Depends(get_current_user)):
+    return await study_service.create_adaptive_study_plan(req, user)
 
 
 @router.get("/api/planner/adaptive-plan/{exam_id}")
@@ -106,6 +106,11 @@ def analyze_smart_recovery(exam_id: str, user: dict = Depends(get_current_user))
 @router.post("/api/planner/recovery/apply/{recovery_id}")
 def apply_smart_recovery_plan(recovery_id: str, req: RecoveryApplyRequest, user: dict = Depends(get_current_user)):
     return study_service.apply_smart_recovery_plan(recovery_id, req, user)
+
+
+@router.post("/api/planner/reschedule-missed/{exam_id}")
+def reschedule_missed_study_plan(exam_id: str, user: dict = Depends(get_current_user)):
+    return study_service.reschedule_missed_study_plan(exam_id, user)
 
 
 @router.get("/api/pyp/papers/{exam_id}")

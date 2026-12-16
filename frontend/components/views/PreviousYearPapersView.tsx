@@ -399,7 +399,7 @@ export const PreviousYearPapersView: React.FC<PreviousYearPapersViewProps> = ({
                 />
               </label>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+              <div className="responsive-2col">
                 <label style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '13px', fontWeight: 600 }}>
                   Examination Year
                   <input
@@ -436,7 +436,7 @@ export const PreviousYearPapersView: React.FC<PreviousYearPapersViewProps> = ({
                 />
               </label>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+              <div className="responsive-2col">
                 <label style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '13px', fontWeight: 600 }}>
                   Duration (Minutes)
                   <input

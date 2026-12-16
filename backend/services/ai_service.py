@@ -44,13 +44,22 @@ async def parse_and_plan_syllabus(
             )
         else:
             raw_text = extract_unstructured_syllabus_text(content_bytes, ext)
-            if not raw_text.strip():
-                raise HTTPException(status_code=400, detail="No readable syllabus text was found in the uploaded file.")
+            mime_map = {
+                "pdf": "application/pdf",
+                "png": "image/png",
+                "jpg": "image/jpeg",
+                "jpeg": "image/jpeg",
+                "webp": "image/webp",
+            }
             rows, analysis_source = await syllabus_parser.analyze_unstructured_rows(
                 raw_text,
                 exam_name=exam_nm,
-                api_key=resolve_api_key(api_key, user)
+                api_key=resolve_api_key(api_key, user),
+                file_bytes=content_bytes,
+                mime_type=mime_map.get(ext)
             )
+            if not raw_text.strip() and not rows:
+                raise HTTPException(status_code=400, detail="No readable syllabus text was found in the uploaded file.")
             preview = syllabus_parser.parse_and_preview_syllabus(
                 file_bytes=content_bytes,
                 filename=filename,
@@ -348,11 +357,11 @@ def get_mock_tests_history(user: dict = Depends(get_current_user)):
 
 async def get_ai_providers_endpoint(user: dict = Depends(get_current_user)):
     """Health & availability of AI providers (Gemini, Groq, Ollama, Heuristics)."""
-    user_key = user.get("ai_api_key")
+    user_key = resolve_api_key(None, user)
     active = await ai_manager.get_active_providers(user_key)
     return {
         "providers": active,
-        "primary": "Gemini API (free tier eligible: gemini-2.0-flash / gemini-1.5-flash)",
+        "primary": "Gemini API (gemini-2.5-flash / gemini-2.5-flash-lite / gemini-2.0-flash)",
         "secondary": "Groq API (developer free tier: llama-3.3-70b-versatile / llama-3.1-8b-instant)",
         "local": "Ollama (local offline: llama3 / mistral)",
         "fallback": "Deterministic Educational Knowledge Base",

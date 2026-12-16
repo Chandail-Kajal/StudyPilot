@@ -26,7 +26,7 @@ export const PerformanceAnalyticsView: React.FC<PerformanceAnalyticsViewProps> =
     setLoading(true);
     try {
       const res = await api.getExamAnalytics(token, activeExam.id);
-      setAnalytics(res.analytics);
+      setAnalytics(res.analytics || res);
     } catch (e: any) {
       showToast(e.message || 'Failed to load performance analytics');
     } finally {
@@ -51,12 +51,12 @@ export const PerformanceAnalyticsView: React.FC<PerformanceAnalyticsViewProps> =
     );
   }
 
-  const readiness = analytics?.readiness_index ?? 0;
+  const readiness = analytics?.readiness_index ?? analytics?.readiness_percent ?? 0;
   const totalTopics = analytics?.total_topics ?? 0;
-  const masteredTopics = analytics?.mastered_topics ?? 0;
-  const reviewingTopics = analytics?.reviewing_topics ?? 0;
-  const unstartedTopics = analytics?.unstarted_topics ?? 0;
-  const subjectProficiency = analytics?.subject_proficiency ?? [];
+  const masteredTopics = analytics?.mastered_topics ?? analytics?.distribution?.mastered ?? 0;
+  const reviewingTopics = analytics?.reviewing_topics ?? analytics?.distribution?.reviewing ?? 0;
+  const unstartedTopics = analytics?.unstarted_topics ?? analytics?.distribution?.not_started ?? 0;
+  const subjectProficiency = analytics?.subject_proficiency ?? analytics?.subjects ?? [];
   const testStats = analytics?.test_stats ?? {
     total_attempts: 0,
     avg_score_pct: 0,

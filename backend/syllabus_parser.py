@@ -9,10 +9,14 @@ from pypdf import PdfReader
 import openpyxl
 
 try:
-    import fitz  # PyMuPDF
+    import pymupdf as fitz  # PyMuPDF
     HAS_PYMUPDF = True
 except ImportError:
-    HAS_PYMUPDF = False
+    try:
+        import fitz  # PyMuPDF fallback
+        HAS_PYMUPDF = True
+    except ImportError:
+        HAS_PYMUPDF = False
 
 try:
     import pandas as pd
@@ -27,6 +31,7 @@ except ImportError:
     HAS_XLRD = False
 
 import ai_service
+from ai_provider import ai_manager, extract_clean_json
 
 SUBJECT_COLORS = [
     '#3E7BE0', '#1FA095', '#D99211', '#D04F73', 
@@ -143,14 +148,94 @@ def detect_column_mappings(headers: List[str]) -> Dict[str, str]:
             mapping[h] = "importance"
     return mapping
 
+def _reconstruct_pdf_page_tables_from_words(page) -> Optional[str]:
+    """Reconstructs clean pipe-delimited lines from coordinate-aligned PDF tables."""
+    try:
+        words = page.get_text("words") or []
+    except Exception:
+        return None
+    if not words:
+        return None
+
+    from collections import defaultdict
+    header_tokens = {
+        "subject", "unit", "module", "chapter", "topic", "topic name",
+        "subtopic", "difficulty", "est.", "est", "minutes", "importance"
+    }
+    by_y: Dict[int, List[tuple]] = defaultdict(list)
+    for w in words:
+        x0, y0, x1, y1, txt = float(w[0]), float(w[1]), float(w[2]), float(w[3]), str(w[4]).strip()
+        if txt:
+            by_y[round(y0 / 4) * 4].append((x0, txt))
+
+    sorted_ys = sorted(by_y.keys())
+    header_y = None
+    col_anchors: List[float] = []
+    col_names: List[str] = []
+
+    for y in sorted_ys:
+        row_words = sorted(by_y[y], key=lambda item: item[0])
+        word_lows = [t.lower() for _, t in row_words]
+        # Must look like actual table column headers (e.g. Subject, Unit, Chapter, Topic Name, ...), not a prose subtitle sentence
+        if len(row_words) <= 12 and not any(sw in word_lows for sw in ("with", "and", "breakdown", "official", "examination")):
+            matched_hdrs = sum(1 for tok in ("subject", "unit", "chapter", "topic", "difficulty", "minutes", "importance") if any(tok in w for w in word_lows))
+            if matched_hdrs >= 3:
+                header_y = y
+                for x0, txt in row_words:
+                    if col_anchors and (x0 - col_anchors[-1] < 45) and (
+                        col_names[-1].lower() in {"topic", "est.", "est"}
+                    ):
+                        col_names[-1] = f"{col_names[-1]} {txt}"
+                    else:
+                        col_anchors.append(x0)
+                        col_names.append(txt)
+                break
+
+    if header_y is None or len(col_anchors) < 3:
+        return None
+
+    out_lines: List[str] = []
+    for y in sorted_ys:
+        row_words = sorted(by_y[y], key=lambda item: item[0])
+        if y < header_y:
+            out_lines.append(" ".join(t for _, t in row_words))
+            continue
+        if y == header_y:
+            out_lines.append(" | ".join(col_names))
+            continue
+        cells: List[List[str]] = [[] for _ in col_anchors]
+        for x0, txt in row_words:
+            # Assign word to the rightmost column anchor it starts at (within 3pt tolerance)
+            col_idx = 0
+            for ci, anchor_x in enumerate(col_anchors):
+                if x0 >= anchor_x - 3.0:
+                    col_idx = ci
+                else:
+                    break
+            cells[col_idx].append(txt)
+        cell_strs = [" ".join(c).strip() for c in cells]
+        if any(cell_strs):
+            # If first column (e.g. Subject) is empty, this line is a wrapped cell continuation from previous row
+            if not cell_strs[0] and out_lines and "|" in out_lines[-1] and out_lines[-1] != " | ".join(col_names):
+                prev_cells = [p.strip() for p in out_lines[-1].split("|")]
+                for ci in range(min(len(prev_cells), len(cell_strs))):
+                    if cell_strs[ci]:
+                        prev_cells[ci] = (prev_cells[ci] + " " + cell_strs[ci]).strip()
+                out_lines[-1] = " | ".join(prev_cells)
+            else:
+                out_lines.append(" | ".join(cell_strs))
+    return "\n".join(out_lines)
+
+
 def extract_text_from_pdf(file_bytes: bytes) -> str:
-    """Extracts raw text content using PyMuPDF (fitz) with OCR fallback for scanned pages or fallback to pypdf."""
+    """Extracts raw text content using PyMuPDF (fitz) with table reconstruction, OCR fallback, or pypdf."""
     if HAS_PYMUPDF:
         try:
             doc = fitz.open(stream=file_bytes, filetype="pdf")
             extracted = []
             for i, page in enumerate(doc):
-                text = page.get_text("text")
+                table_text = _reconstruct_pdf_page_tables_from_words(page)
+                text = table_text or page.get_text("text")
                 if text and text.strip() and len(text.strip()) > 35:
                     extracted.append(f"--- Page {i+1} ---\n" + text.strip())
                 else:
@@ -533,6 +618,128 @@ def _parse_text_to_preview_rows(text: str, active_exam: str, fallback_subject: O
     current_chapter = "Chapter 1: Principles"
     current_page = "Page 1"
 
+    # Skip table header/metadata noise in heuristic fallback
+    metadata_exact = {
+        "subject", "unit", "chapter", "topic", "topic name", "subtopic",
+        "difficulty", "est. minutes", "est minutes", "estimated minutes",
+        "minutes", "importance", "weightage", "sr no", "s.no", "easy",
+        "medium", "hard", "low", "high", "very high", "very_high"
+    }
+
+    # 1. Detect pipe-delimited table rows (e.g. DOCX / Markdown tables)
+    pipe_lines = [l for l in lines if l.count("|") >= 2]
+    if len(pipe_lines) >= 2:
+        first_cells = [c.strip() for c in pipe_lines[0].split("|")]
+        pipe_map = detect_column_mappings(first_cells)
+        if pipe_map:
+            for pl in pipe_lines[1:]:
+                cells = [c.strip() for c in pl.split("|")]
+                if len(cells) < 2 or all(set(c) <= set("-: ") for c in cells):
+                    continue
+                row_dict = {}
+                for ci, h in enumerate(first_cells):
+                    if ci < len(cells) and h in pipe_map:
+                        row_dict[pipe_map[h]] = cells[ci]
+                top = clean_name(row_dict.get("topic_name") or (cells[1] if len(cells) > 1 else cells[0]))
+                if len(top) < 2 or top.lower() in metadata_exact:
+                    continue
+                diff_raw = row_dict.get("difficulty")
+                m_glued = re.match(r'^(.*?)[\s]*(Easy|Medium|Hard)$', top)
+                if m_glued and m_glued.group(1).strip() and (not diff_raw or re.fullmatch(r'\d+', str(diff_raw).strip())):
+                    top = m_glued.group(1).strip()
+                    diff_raw = m_glued.group(2).strip()
+                rows.append({
+                    "exam_name": clean_name(row_dict.get("exam_name")) or active_exam,
+                    "subject_name": clean_name(row_dict.get("subject_name")) or fallback_subject or current_subject,
+                    "unit_name": clean_name(row_dict.get("unit_name")) or current_unit,
+                    "chapter_name": clean_name(row_dict.get("chapter_name")) or current_chapter,
+                    "topic_name": top,
+                    "subtopic_name": clean_name(row_dict.get("subtopic_name")),
+                    "difficulty": normalize_difficulty(diff_raw),
+                    "estimated_minutes": normalize_minutes(row_dict.get("estimated_minutes")),
+                    "importance": normalize_importance(row_dict.get("importance")),
+                    "source_page": current_page,
+                    "source_ref": f"{current_page}, Structured Table"
+                })
+            if rows:
+                return rows
+
+    # 2. Detect vertically stacked PDF table columns (e.g. Subject / Unit / Chapter / Topic Name / Difficulty / Est. Minutes / Importance)
+    header_fields = {
+        "subject": "subject_name", "subject name": "subject_name",
+        "unit": "unit_name", "module": "unit_name",
+        "chapter": "chapter_name",
+        "topic": "topic_name", "topic name": "topic_name", "concept": "topic_name",
+        "subtopic": "subtopic_name", "sub-topic": "subtopic_name",
+        "difficulty": "difficulty", "level": "difficulty",
+        "est. minutes": "estimated_minutes", "est minutes": "estimated_minutes",
+        "estimated minutes": "estimated_minutes", "minutes": "estimated_minutes", "duration": "estimated_minutes",
+        "importance": "importance", "weightage": "importance", "priority": "importance"
+    }
+    header_start_idx = -1
+    detected_col_fields: List[str] = []
+    for idx in range(len(lines)):
+        if lines[idx].lower() in header_fields:
+            run_fields = []
+            j = idx
+            while j < len(lines) and lines[j].lower() in header_fields:
+                run_fields.append(header_fields[lines[j].lower()])
+                j += 1
+            if len(run_fields) >= 3 and "topic_name" in run_fields:
+                header_start_idx = j
+                detected_col_fields = run_fields
+                break
+
+    if header_start_idx != -1 and detected_col_fields:
+        data_lines = [
+            l for l in lines[header_start_idx:]
+            if not re.match(r'^---\s*Page\s*\d+.*?---$', l, re.IGNORECASE)
+        ]
+        i = 0
+        diff_suffix_re = re.compile(r'^(.*?)[\s]*(Easy|Medium|Hard)$', re.IGNORECASE)
+        while i < len(data_lines):
+            row_dict: Dict[str, Any] = {}
+            fi = 0
+            while fi < len(detected_col_fields) and i < len(data_lines):
+                field = detected_col_fields[fi]
+                val = data_lines[i]
+                # If topic_name soaked in trailing Easy/Medium/Hard due to narrow PDF cell overflow, split it out cleanly
+                if field == "difficulty" and "topic_name" in row_dict and not re.fullmatch(r'(?:easy|medium|hard)', val, re.IGNORECASE):
+                    m = diff_suffix_re.match(str(row_dict["topic_name"]))
+                    if m and m.group(1).strip():
+                        row_dict["topic_name"] = m.group(1).strip()
+                        row_dict["difficulty"] = m.group(2).strip()
+                        fi += 1
+                        continue
+                row_dict[field] = val
+                i += 1
+                fi += 1
+
+            # Handle trailing difficulty attached to topic_name even when aligned
+            if row_dict.get("topic_name"):
+                m = diff_suffix_re.match(str(row_dict["topic_name"]))
+                if m and m.group(1).strip() and not row_dict.get("difficulty"):
+                    row_dict["topic_name"] = m.group(1).strip()
+                    row_dict["difficulty"] = m.group(2).strip()
+
+            top = clean_name(row_dict.get("topic_name"))
+            if top and len(top) >= 2 and top.lower() not in metadata_exact:
+                rows.append({
+                    "exam_name": active_exam,
+                    "subject_name": clean_name(row_dict.get("subject_name")) or fallback_subject or current_subject,
+                    "unit_name": clean_name(row_dict.get("unit_name")) or current_unit,
+                    "chapter_name": clean_name(row_dict.get("chapter_name")) or current_chapter,
+                    "topic_name": top,
+                    "subtopic_name": clean_name(row_dict.get("subtopic_name")),
+                    "difficulty": normalize_difficulty(row_dict.get("difficulty")),
+                    "estimated_minutes": normalize_minutes(row_dict.get("estimated_minutes")),
+                    "importance": normalize_importance(row_dict.get("importance")),
+                    "source_page": current_page,
+                    "source_ref": f"{current_page}, Table Extraction"
+                })
+        if rows:
+            return rows
+
     for line in lines:
         cleaned = line.strip()
         lower = cleaned.lower()
@@ -541,6 +748,14 @@ def _parse_text_to_preview_rows(text: str, active_exam: str, fallback_subject: O
         page_match = re.match(r'^---\s*Page\s*(\d+).*?---', cleaned, re.IGNORECASE)
         if page_match:
             current_page = f"Page {page_match.group(1)}"
+            continue
+
+        # Skip pure numbers, table header cells, and banner subtitles
+        if lower in metadata_exact or re.fullmatch(r'\d+(?:\.\d+)?', cleaned):
+            continue
+        if any(phrase in lower for phrase in ["examination syllabus", "syllabus breakdown", "estimated study time", "table of contents", "maximum marks", "all rights reserved"]):
+            continue
+        if re.match(r'^(and|with|or)\s+[a-z]', cleaned):
             continue
 
         # Check for Subject header
@@ -624,64 +839,134 @@ def _parse_text_to_preview_rows(text: str, active_exam: str, fallback_subject: O
     return rows
 
 
+def _flatten_ai_syllabus_payload(parsed: Any, exam_name: str, fallback_subject: Optional[str]) -> List[Dict[str, Any]]:
+    """Normalizes either flat `rows` or nested `subjects -> units -> chapters -> topics` AI JSON."""
+    extracted: List[Dict[str, Any]] = []
+    default_subj = fallback_subject or "General"
+
+    candidate_rows = []
+    if isinstance(parsed, dict):
+        if isinstance(parsed.get("rows"), list):
+            candidate_rows = parsed["rows"]
+        elif isinstance(parsed.get("items"), list):
+            candidate_rows = parsed["items"]
+        elif isinstance(parsed.get("subjects"), list):
+            for subj in parsed["subjects"]:
+                if not isinstance(subj, dict):
+                    continue
+                s_name = clean_name(subj.get("subject_name") or subj.get("name")) or default_subj
+                for unit in (subj.get("units") or []):
+                    if not isinstance(unit, dict):
+                        continue
+                    u_name = clean_name(unit.get("unit_name") or unit.get("name")) or "General Unit"
+                    for chap in (unit.get("chapters") or []):
+                        if not isinstance(chap, dict):
+                            continue
+                        c_name = clean_name(chap.get("chapter_name") or chap.get("name")) or "Core Chapter"
+                        for top in (chap.get("topics") or []):
+                            if isinstance(top, str):
+                                candidate_rows.append({"subject_name": s_name, "unit_name": u_name, "chapter_name": c_name, "topic_name": top})
+                            elif isinstance(top, dict):
+                                candidate_rows.append({"subject_name": s_name, "unit_name": u_name, "chapter_name": c_name, **top})
+                    for top in (unit.get("topics") or []):
+                        if isinstance(top, str):
+                            candidate_rows.append({"subject_name": s_name, "unit_name": u_name, "chapter_name": "Core Chapter", "topic_name": top})
+                        elif isinstance(top, dict):
+                            candidate_rows.append({"subject_name": s_name, "unit_name": u_name, **top})
+                for top in (subj.get("topics") or []):
+                    if isinstance(top, str):
+                        candidate_rows.append({"subject_name": s_name, "topic_name": top})
+                    elif isinstance(top, dict):
+                        candidate_rows.append({"subject_name": s_name, **top})
+    elif isinstance(parsed, list):
+        candidate_rows = parsed
+
+    for row in candidate_rows:
+        if not isinstance(row, dict):
+            continue
+        topic_name = clean_name(row.get("topic_name") or row.get("topic") or row.get("name"))
+        if len(topic_name) < 2:
+            continue
+        src_page = str(row.get("source_page") or "Page 1").strip()
+        unit_name = clean_name(row.get("unit_name") or row.get("unit")) or "General Unit"
+        extracted.append({
+            "exam_name": exam_name,
+            "subject_name": clean_name(row.get("subject_name") or row.get("subject")) or default_subj,
+            "unit_name": unit_name,
+            "chapter_name": clean_name(row.get("chapter_name") or row.get("chapter")) or "Core Chapter",
+            "topic_name": topic_name,
+            "subtopic_name": clean_name(row.get("subtopic_name") or row.get("subtopic")),
+            "difficulty": normalize_difficulty(row.get("difficulty")),
+            "estimated_minutes": normalize_minutes(row.get("estimated_minutes")),
+            "importance": normalize_importance(row.get("importance")),
+            "source_page": src_page,
+            "source_ref": str(row.get("source_ref") or f"{src_page}, {unit_name}")
+        })
+    return extracted
+
+
 async def analyze_unstructured_rows(
     text: str,
     exam_name: str,
     fallback_subject: Optional[str] = None,
-    api_key: Optional[str] = None
+    api_key: Optional[str] = None,
+    file_bytes: Optional[bytes] = None,
+    mime_type: Optional[str] = None
 ) -> tuple[List[Dict[str, Any]], str]:
-    """Extract a syllabus hierarchy with a configured LLM, or use local text heuristics."""
-    prompt = f"""
-Extract only syllabus content from the text below. Do not invent topics.
+    """Extract a syllabus hierarchy using Gemini (text or multimodal PDF/Image), or local heuristics."""
+    instruction = f"""
+Extract ONLY genuine syllabus study topics from the provided document. Do NOT invent topics and do NOT copy column headers (like Subject, Unit, Chapter, Topic Name, Difficulty, Est. Minutes), subtitles, page numbers, or standalone difficulty/time tokens as topics.
 Return a JSON object with a "rows" array. Each row must contain:
 "subject_name", "unit_name", "chapter_name", "topic_name", "subtopic_name",
-"difficulty" (easy, medium, or hard), "estimated_minutes" (integer), and
-"importance" (low, medium, high, or very_high).
-Use "{exam_name}" as context. Use "{fallback_subject or 'General'}" when a subject
-cannot be identified. Keep every topic faithful to the source and put parent
-headings into unit_name and chapter_name rather than treating them as topics.
-
-Syllabus text:
-{text[:40000]}
+"difficulty" ("easy", "medium", or "hard"), "estimated_minutes" (integer, e.g. 30-90),
+"importance" ("low", "medium", "high", or "very_high"), and "source_page" (e.g. "Page 1").
+Use "{exam_name}" as exam context. Use "{fallback_subject or 'General'}" when a subject cannot be identified.
+Keep every topic faithful to the source and put parent headings into unit_name and chapter_name rather than treating them as topics.
 """
-    raw_response = await ai_service.call_llm(
-        prompt,
-        api_key=api_key,
-        system_instruction="You extract syllabus structure faithfully. Return valid JSON only.",
-        json_mode=True
-    )
 
     extracted_rows: List[Dict[str, Any]] = []
     analysis_source = "heuristic"
-    if raw_response:
-        try:
-            parsed = json.loads(raw_response)
-            candidate_rows = parsed.get("rows", []) if isinstance(parsed, dict) else []
-            if isinstance(candidate_rows, list):
-                for row in candidate_rows:
-                    if not isinstance(row, dict):
-                        continue
-                    topic_name = clean_name(row.get("topic_name"))
-                    if len(topic_name) < 2:
-                        continue
-                    extracted_rows.append({
-                        "exam_name": exam_name,
-                        "subject_name": clean_name(row.get("subject_name")) or fallback_subject or "General",
-                        "unit_name": clean_name(row.get("unit_name")) or "General Unit",
-                        "chapter_name": clean_name(row.get("chapter_name")) or "Core Chapter",
-                        "topic_name": topic_name,
-                        "subtopic_name": clean_name(row.get("subtopic_name")),
-                        "difficulty": normalize_difficulty(row.get("difficulty")),
-                        "estimated_minutes": normalize_minutes(row.get("estimated_minutes")),
-                        "importance": normalize_importance(row.get("importance"))
-                    })
-            if extracted_rows:
-                analysis_source = "live_ai"
-        except (json.JSONDecodeError, TypeError, ValueError):
-            extracted_rows = []
+
+    # 1. Multimodal Gemini path when local text is empty/minimal (scanned PDFs or syllabus images)
+    if len((text or "").strip()) < 40 and file_bytes and mime_type:
+        mm_res = await ai_manager.call_llm_with_file(
+            prompt=instruction,
+            file_bytes=file_bytes,
+            mime_type=mime_type,
+            system_instruction="You extract structured examination syllabi accurately from documents and images. Return valid JSON only.",
+            json_mode=True,
+            user_key=api_key
+        )
+        if mm_res.get("success") and mm_res.get("text"):
+            parsed = extract_clean_json(mm_res["text"])
+            if parsed is not None:
+                extracted_rows = _flatten_ai_syllabus_payload(parsed, exam_name, fallback_subject)
+                if extracted_rows:
+                    analysis_source = "live_ai"
+
+    # 2. Text LLM path (chunking long documents so large syllabi don't truncate)
+    if not extracted_rows and (text or "").strip():
+        chunk_size = 24000
+        text_chunks = [text[i:i + chunk_size] for i in range(0, min(len(text), 72000), chunk_size)]
+        for chunk in text_chunks:
+            prompt = f"{instruction}\nSyllabus text:\n{chunk}"
+            raw_response = await ai_service.call_llm(
+                prompt,
+                api_key=api_key,
+                system_instruction="You extract syllabus structure faithfully. Return valid JSON only.",
+                json_mode=True
+            )
+            if raw_response:
+                parsed = extract_clean_json(raw_response)
+                if parsed is not None:
+                    chunk_rows = _flatten_ai_syllabus_payload(parsed, exam_name, fallback_subject)
+                    if chunk_rows:
+                        extracted_rows.extend(chunk_rows)
+        if extracted_rows:
+            analysis_source = "live_ai"
 
     if not extracted_rows:
-        extracted_rows = _parse_text_to_preview_rows(text, exam_name, fallback_subject)
+        extracted_rows = _parse_text_to_preview_rows(text or "", exam_name, fallback_subject)
     return extracted_rows, analysis_source
 
 

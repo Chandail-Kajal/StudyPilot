@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { SyllabusPreviewResponse, SyllabusRowPreview } from '@/types';
 import { api } from '@/lib/api';
 import { Icon } from '../Icons';
@@ -27,6 +27,9 @@ export const SyllabusPreviewView: React.FC<SyllabusPreviewViewProps> = ({
   showToast
 }) => {
   const [rows, setRows] = useState<SyllabusRowPreview[]>(previewData?.rows || []);
+  useEffect(() => {
+    setRows(previewData?.rows || []);
+  }, [previewData]);
   const [filterStatus, setFilterStatus] = useState<string>('all');
   const [filterSubject, setFilterSubject] = useState<string>('all');
   const [saving, setSaving] = useState(false);

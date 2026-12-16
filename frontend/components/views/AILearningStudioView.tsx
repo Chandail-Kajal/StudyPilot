@@ -1278,7 +1278,7 @@ export const AILearningStudioView: React.FC<AILearningStudioViewProps> = ({
 
       {/* TAB 1: 13-POINT COMPLETE CURRICULUM (All 13 Structured Sections) */}
       {activeTab === 'learn' && (
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 340px', gap: '24px' }}>
+        <div className="responsive-split-aside">
           <div style={{ display: 'flex', flexDirection: 'column', gap: '22px' }}>
             {/* Dynamic Modular Lesson Stepper */}
             {topicLessons && topicLessons.length > 0 && (
@@ -2264,7 +2264,8 @@ export const AILearningStudioView: React.FC<AILearningStudioViewProps> = ({
                       <div
                         style={{
                           position: 'absolute',
-                          width: '400px',
+                          width: '100%',
+                          maxWidth: '400px',
                           height: '240px',
                           borderRadius: '50%',
                           background: 'radial-gradient(circle, rgba(56, 189, 248, 0.14) 0%, transparent 70%)',
@@ -2876,7 +2877,7 @@ export const AILearningStudioView: React.FC<AILearningStudioViewProps> = ({
                   {/* ========================================================================= */}
                   {/* 3. TWO-COLUMN YOUTUBE LAYOUT (DEEP NOTES + CHAPTER PLAYLIST)              */}
                   {/* ========================================================================= */}
-                  <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.8fr) minmax(0, 1.2fr)', gap: '24px', alignItems: 'start' }}>
+                  <div className="responsive-split-wide">
                     
                     {/* Left Column: Deep Explanation Notes & Hands-On Simulators */}
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
@@ -3693,7 +3694,7 @@ export const AILearningStudioView: React.FC<AILearningStudioViewProps> = ({
 
       {/* TAB 5: ASK AI TUTOR (Contextual In-Topic Conversational AI) */}
       {activeTab === 'tutor' && (
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 300px', gap: '20px' }}>
+        <div className="responsive-split-aside-300">
           {/* Chat Window */}
           <div className="card" style={{ display: 'flex', flexDirection: 'column', height: '620px', padding: 0 }}>
             {/* Chat Header */}

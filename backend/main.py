@@ -1,10 +1,11 @@
 import os
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from database import init_db
+from ai_provider import request_ai_api_key
 
 
 init_db()
@@ -14,6 +15,18 @@ from routers.system import router as system_router
 
 
 app = FastAPI(title="StudyPilot API", version="1.0.0")
+
+
+@app.middleware("http")
+async def attach_ai_api_key_context(request: Request, call_next):
+    hdr_key = (request.headers.get("x-ai-api-key") or "").strip() or None
+    ctx_token = request_ai_api_key.set(hdr_key)
+    try:
+        return await call_next(request)
+    finally:
+        request_ai_api_key.reset(ctx_token)
+
+
 app.include_router(system_router)
 app.include_router(api_router)
 

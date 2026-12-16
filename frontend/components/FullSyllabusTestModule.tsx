@@ -1364,9 +1364,9 @@ export const FullSyllabusTestModule: React.FC<FullSyllabusTestModuleProps> = ({
           </div>
 
           {/* CBT Examination Body */}
-          <div style={{ flex: 1, display: 'flex', overflow: 'hidden' }}>
+          <div className="responsive-cbt-grid">
             {/* Question Workspace Area */}
-            <main style={{ flex: 1, padding: '24px 32px', overflowY: 'auto' }}>
+            <main className="responsive-cbt-main" style={{ display: 'block' }}>
               {activeQuestion && (
                 <div style={{ maxWidth: '820px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '20px' }}>
                   {/* Meta Bar */}
@@ -1504,17 +1504,7 @@ export const FullSyllabusTestModule: React.FC<FullSyllabusTestModuleProps> = ({
             </main>
 
             {/* CBT Question Palette Sidebar */}
-            <aside
-              style={{
-                width: '320px',
-                background: 'var(--surface)',
-                borderLeft: '1px solid var(--line)',
-                display: 'flex',
-                flexDirection: 'column',
-                overflowY: 'auto',
-                padding: '16px'
-              }}
-            >
+            <aside className="responsive-cbt-aside">
               <div style={{ marginBottom: '14px' }}>
                 <h4 style={{ fontSize: '14px', margin: '0 0 8px 0' }}>Question Palette</h4>
                 {/* Status Legend */}

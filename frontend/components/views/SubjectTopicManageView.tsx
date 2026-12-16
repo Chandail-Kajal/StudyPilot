@@ -188,16 +188,15 @@ export const SubjectTopicManageView: React.FC<SubjectTopicManageViewProps> = ({
             return (
               <div
                 key={subject.id}
-                className="card"
+                className="card syllabus-subject-card"
                 style={{
-                  padding: '24px',
-                  borderLeft: `6px solid ${subject.color || '#3E7BE0'}`
+                  borderLeft: `5px solid ${subject.color || '#3E7BE0'}`
                 }}
               >
                 {/* Subject Header */}
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '16px', flexWrap: 'wrap', gap: '12px' }}>
-                  <div>
-                    <h2 style={{ margin: 0, fontSize: '20px', fontWeight: 800 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '14px', flexWrap: 'wrap', gap: '12px' }}>
+                  <div style={{ minWidth: 0, flex: '1 1 180px' }}>
+                    <h2 style={{ margin: 0, fontSize: '20px', fontWeight: 800, wordBreak: 'break-word' }}>
                       {subject.subject_name}
                     </h2>
                     {subject.description && (
@@ -210,9 +209,10 @@ export const SubjectTopicManageView: React.FC<SubjectTopicManageViewProps> = ({
                     </div>
                   </div>
 
-                  <div style={{ display: 'flex', gap: '8px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
                     <button
                       className="btn sm primary"
+                      style={{ color: '#FFFFFF' }}
                       onClick={() => setSelectedSubjectIdForTopic(subject.id)}
                     >
                       <Icon name="plus" size={13} /> Add Topic
@@ -228,16 +228,11 @@ export const SubjectTopicManageView: React.FC<SubjectTopicManageViewProps> = ({
                 </div>
 
                 {/* Units & Chapters Tree */}
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', marginTop: '16px' }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', marginTop: '14px' }}>
                   {subject.units.map(unit => (
                     <div
                       key={unit.id}
-                      style={{
-                        background: 'var(--bg)',
-                        borderRadius: '8px',
-                        padding: '16px',
-                        border: '1px solid var(--border)'
-                      }}
+                      className="syllabus-unit-card"
                     >
                       <div style={{ fontWeight: 700, fontSize: '15px', marginBottom: '12px', display: 'flex', alignItems: 'center', gap: '8px' }}>
                         <span style={{ color: 'var(--accent)' }}>📁</span>
@@ -245,37 +240,30 @@ export const SubjectTopicManageView: React.FC<SubjectTopicManageViewProps> = ({
                       </div>
 
                       {unit.chapters.map(chapter => (
-                        <div key={chapter.id} style={{ marginLeft: '16px', marginBottom: '12px' }}>
+                        <div key={chapter.id} className="syllabus-chapter-wrap">
                           <div style={{ fontWeight: 600, fontSize: '13px', color: 'var(--muted)', marginBottom: '8px' }}>
                             📖 {chapter.chapter_name}
                           </div>
 
-                          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginLeft: '12px' }}>
+                          <div className="syllabus-topics-list">
                             {chapter.topics.map(t => (
                               <div
                                 key={t.id}
-                                style={{
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  justifyContent: 'space-between',
-                                  padding: '8px 12px',
-                                  borderRadius: '6px',
-                                  background: 'var(--surface)',
-                                  border: '1px solid var(--border)',
-                                  fontSize: '13px'
-                                }}
+                                className="syllabus-topic-row"
                               >
-                                <div>
-                                  <span style={{ fontWeight: 600 }}>{t.topic_name}</span>
-                                  {t.subtopic_name && (
-                                    <span style={{ color: 'var(--muted)', fontSize: '12px' }}> &middot; {t.subtopic_name}</span>
-                                  )}
-                                  <div style={{ fontSize: '11px', color: 'var(--muted)', marginTop: '2px' }}>
+                                <div className="syllabus-topic-info">
+                                  <div style={{ fontWeight: 700, fontSize: '14px', lineHeight: 1.35, color: 'var(--ink)' }}>
+                                    {t.topic_name}
+                                    {t.subtopic_name && (
+                                      <span style={{ color: 'var(--muted)', fontSize: '12px', fontWeight: 500 }}> &middot; {t.subtopic_name}</span>
+                                    )}
+                                  </div>
+                                  <div style={{ fontSize: '11.5px', color: 'var(--muted)', marginTop: '4px' }}>
                                     Diff: <span style={{ textTransform: 'capitalize' }}>{t.difficulty || 'medium'}</span> &middot; {t.estimated_minutes || 45} mins &middot; Stage {t.stage || 0}/5
                                   </div>
                                 </div>
 
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                <div className="syllabus-topic-actions">
                                   <button
                                     className="btn sm primary"
                                     onClick={() => {
@@ -285,24 +273,26 @@ export const SubjectTopicManageView: React.FC<SubjectTopicManageViewProps> = ({
                                         onNavigate('ai_learning_studio');
                                       }
                                     }}
-                                    style={{ fontSize: '11px', padding: '4px 8px', display: 'flex', alignItems: 'center', gap: '4px' }}
+                                    style={{ fontSize: '11.5px', padding: '5px 10px', display: 'inline-flex', alignItems: 'center', gap: '5px', color: '#FFFFFF' }}
                                   >
-                                    <Icon name="sparkles" size={11} /> Learn in Studio
+                                    <Icon name="sparkles" size={12} /> Learn in Studio
                                   </button>
-                                  <span
-                                    className={`pill ${t.stage && t.stage >= 5 ? 'good' : ''}`}
-                                    style={{ fontSize: '10px' }}
-                                  >
-                                    {t.progress_status || 'not_started'}
-                                  </span>
-                                  <button
-                                    className="btn sm iconly"
-                                    onClick={() => handleDeleteTopic(t.id, t.topic_name)}
-                                    title="Delete Topic"
-                                    style={{ padding: '4px' }}
-                                  >
-                                    <Icon name="x" size={12} />
-                                  </button>
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginLeft: 'auto' }}>
+                                    <span
+                                      className={`pill ${t.stage && t.stage >= 5 ? 'good' : ''}`}
+                                      style={{ fontSize: '10.5px', textTransform: 'capitalize' }}
+                                    >
+                                      {(t.progress_status || 'not_started').replace(/_/g, ' ')}
+                                    </span>
+                                    <button
+                                      className="btn sm iconly"
+                                      onClick={() => handleDeleteTopic(t.id, t.topic_name)}
+                                      title="Delete Topic"
+                                      style={{ padding: '4px', flexShrink: 0 }}
+                                    >
+                                      <Icon name="x" size={12} />
+                                    </button>
+                                  </div>
                                 </div>
                               </div>
                             ))}

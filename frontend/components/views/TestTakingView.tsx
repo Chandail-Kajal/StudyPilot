@@ -181,9 +181,9 @@ export const TestTakingView: React.FC<TestTakingViewProps> = ({
       </header>
 
       {/* Main CBT Workspace: Split Screen */}
-      <div style={{ flex: 1, display: 'grid', gridTemplateColumns: '1fr 320px', overflow: 'hidden' }}>
+      <div className="responsive-cbt-grid">
         {/* Left: Question Viewer & Options */}
-        <div style={{ padding: '32px 40px', overflowY: 'auto', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
+        <div className="responsive-cbt-main">
           <div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
               <span className="pill" style={{ fontSize: '12px', fontWeight: 700, background: 'var(--accent-soft)', color: 'var(--accent)' }}>
@@ -312,17 +312,7 @@ export const TestTakingView: React.FC<TestTakingViewProps> = ({
         </div>
 
         {/* Right: CBT Question Palette */}
-        <aside
-          style={{
-            background: 'var(--surface)',
-            borderLeft: '1px solid var(--border)',
-            padding: '24px 20px',
-            display: 'flex',
-            flexDirection: 'column',
-            justifyContent: 'space-between',
-            overflowY: 'auto'
-          }}
-        >
+        <aside className="responsive-cbt-aside">
           <div>
             <h3 style={{ margin: '0 0 16px', fontSize: '15px', fontWeight: 700 }}>
               Question Palette
@@ -411,7 +401,7 @@ export const TestTakingView: React.FC<TestTakingViewProps> = ({
               Are you ready to submit your exam paper? Review your progress before proceeding:
             </p>
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '12px', background: 'var(--bg)', padding: '16px', borderRadius: '8px', marginBottom: '24px' }}>
+            <div className="responsive-3col" style={{ background: 'var(--bg)', padding: '16px', borderRadius: '8px', marginBottom: '24px' }}>
               <div>
                 <div style={{ fontSize: '20px', fontWeight: 800, color: 'var(--good)' }}>{answeredCount}</div>
                 <div style={{ fontSize: '11px', color: 'var(--muted)', marginTop: '2px' }}>Answered</div>

@@ -72,39 +72,24 @@ def decompose_topic_to_lessons(
 
     import asyncio
     try:
-        loop = asyncio.get_event_loop()
-        if loop.is_running():
+        coro = ai_service.call_llm(
+            prompt,
+            api_key=api_key,
+            system_instruction="You are a senior curriculum architect. Return valid JSON only.",
+            json_mode=True
+        )
+        try:
+            asyncio.get_running_loop()
             import concurrent.futures
             with concurrent.futures.ThreadPoolExecutor() as pool:
-                llm_output = pool.submit(
-                    asyncio.run,
-                    ai_service.call_llm(
-                        prompt,
-                        api_key=api_key,
-                        system_instruction="You are a senior curriculum architect. Return valid JSON only.",
-                        json_mode=True
-                    )
-                ).result()
-        else:
-            llm_output = loop.run_until_complete(
-                ai_service.call_llm(
-                    prompt,
-                    api_key=api_key,
-                    system_instruction="You are a senior curriculum architect. Return valid JSON only.",
-                    json_mode=True
-                )
-            )
+                llm_output = pool.submit(asyncio.run, coro).result()
+        except RuntimeError:
+            # No running loop in this thread (e.g. FastAPI AnyIO sync worker thread)
+            llm_output = asyncio.run(coro)
 
         if llm_output:
-            cleaned = llm_output.strip()
-            if cleaned.startswith("```json"):
-                cleaned = cleaned[7:]
-            if cleaned.startswith("```"):
-                cleaned = cleaned[3:]
-            if cleaned.endswith("```"):
-                cleaned = cleaned[:-3]
-            parsed = json.loads(cleaned.strip())
-            if "lessons" in parsed and isinstance(parsed["lessons"], list) and len(parsed["lessons"]) >= 3:
+            parsed = ai_service.extract_clean_json(llm_output)
+            if isinstance(parsed, dict) and "lessons" in parsed and isinstance(parsed["lessons"], list) and len(parsed["lessons"]) >= 3:
                 return parsed["lessons"]
     except Exception as e:
         print(f"[Lesson Decomposition Notice] AI decomposition used fallback: {e}")

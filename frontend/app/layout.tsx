@@ -1,9 +1,17 @@
-import type { Metadata } from "next";
+
+import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
   title: "StudyPilot — Focused Study Planning & Spaced Revision",
   description: "Organize tasks, master spaced revision, track daily study goals, and sync your study schedule across all devices.",
+};
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  maximumScale: 5,
+  viewportFit: "cover",
 };
 
 export default function RootLayout({

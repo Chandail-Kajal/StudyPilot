@@ -3,13 +3,14 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
-import { StudyPlan, Subject, Task, MockTest, TestResult, ChatMessage, AISchedulePlan, TopicImportanceAnalysis } from '@/types';
+import { StudyPlan, Subject, Task, MockTest, TestResult, ChatMessage, AISchedulePlan, TopicImportanceAnalysis, Exam } from '@/types';
 import { today, addDays, daysBetween, fmtMins, getYesterdayTopics } from '@/lib/seed';
 import { api } from '@/lib/api';
 import { Icon } from '../Icons';
 
 interface AIAgentViewProps {
   plan: StudyPlan;
+  activeExam?: Exam | null;
   token?: string | null;
   onApplyPlanTasks: (tasks: Task[], sittingCapacity?: number) => void;
   onUpdateTopicStage: (topicName: string, advance: boolean) => void;
@@ -20,6 +21,7 @@ interface AIAgentViewProps {
 
 export const AIAgentView: React.FC<AIAgentViewProps> = ({
   plan,
+  activeExam,
   token,
   onApplyPlanTasks,
   onUpdateTopicStage,
@@ -42,17 +44,31 @@ export const AIAgentView: React.FC<AIAgentViewProps> = ({
   // Yesterday's topics detection
   const yesterdayTopics = getYesterdayTopics(plan);
   const tToday = today();
-  const examDays = Math.max(1, daysBetween(tToday, plan.exam.date));
+  const effectiveExamName = activeExam?.exam_name || plan.exam.name;
+  const effectiveExamDate = activeExam?.exam_date || plan.exam.date || tToday;
+  const examDays = Math.max(1, daysBetween(tToday, effectiveExamDate));
 
   // Chat Agent State
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([
     {
       id: 'init_1',
       role: 'assistant',
-      content: `Hello! I'm your **StudyPilot AI Copilot**.\n\nYou have **${examDays} days until ${plan.exam.name}** (${plan.exam.date}). To tailor a realistic daily study roadmap and spaced mock tests that you can actually stick to, I need to know:\n\n**What is your maximum sitting capacity for study in one stretch?**\n*(e.g., 30 mins, 45 mins, 60 mins, or 90 mins?)*`,
+      content: `Hello! I'm your **StudyPilot AI Copilot**.\n\nYou have **${examDays} days until ${effectiveExamName}** (${effectiveExamDate}). To tailor a realistic daily study roadmap and spaced mock tests that you can actually stick to, I need to know:\n\n**What is your maximum sitting capacity for study in one stretch?**\n*(e.g., 30 mins, 45 mins, 60 mins, or 90 mins?)*`,
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
     }
   ]);
+
+  useEffect(() => {
+    setChatMessages(prev => {
+      if (prev.length === 1 && prev[0].id === 'init_1') {
+        return [{
+          ...prev[0],
+          content: `Hello! I'm your **StudyPilot AI Copilot**.\n\nYou have **${examDays} days until ${effectiveExamName}** (${effectiveExamDate}). To tailor a realistic daily study roadmap and spaced mock tests that you can actually stick to, I need to know:\n\n**What is your maximum sitting capacity for study in one stretch?**\n*(e.g., 30 mins, 45 mins, 60 mins, or 90 mins?)*`
+        }];
+      }
+      return prev;
+    });
+  }, [effectiveExamName, effectiveExamDate, examDays]);
   const [inputMessage, setInputMessage] = useState('');
   const [isChatLoading, setIsChatLoading] = useState(false);
   const chatBottomRef = useRef<HTMLDivElement>(null);
@@ -169,8 +185,8 @@ export const AIAgentView: React.FC<AIAgentViewProps> = ({
         message: `My maximum sitting capacity is ${mins} minutes. Please plan my syllabus schedule accordingly.`,
         history: chatMessages.map(m => ({ role: m.role, content: m.content })),
         syllabus: plan.subjects,
-        exam_name: plan.exam.name,
-        exam_date: plan.exam.date,
+        exam_name: effectiveExamName,
+        exam_date: effectiveExamDate,
         yesterday_topics: yesterdayTopics,
         current_sitting_capacity: mins,
         api_key: apiKey
@@ -214,8 +230,8 @@ export const AIAgentView: React.FC<AIAgentViewProps> = ({
         message: userText,
         history: chatMessages.map(m => ({ role: m.role, content: m.content })),
         syllabus: plan.subjects,
-        exam_name: plan.exam.name,
-        exam_date: plan.exam.date,
+        exam_name: effectiveExamName,
+        exam_date: effectiveExamDate,
         yesterday_topics: yesterdayTopics,
         current_sitting_capacity: sittingCapacity,
         api_key: apiKey
@@ -246,8 +262,8 @@ export const AIAgentView: React.FC<AIAgentViewProps> = ({
     try {
       const res = await api.planSchedule({
         syllabus: plan.subjects,
-        exam_name: plan.exam.name,
-        exam_date: plan.exam.date,
+        exam_name: effectiveExamName,
+        exam_date: effectiveExamDate,
         sitting_capacity_mins: cap,
         daily_goal_mins: dailyGoalMins,
         yesterday_topics: yesterdayTopics,
@@ -277,8 +293,8 @@ export const AIAgentView: React.FC<AIAgentViewProps> = ({
     try {
       const res = await api.extractImportantTopics({
         syllabus: plan.subjects,
-        exam_name: plan.exam.name,
-        exam_date: plan.exam.date,
+        exam_name: effectiveExamName,
+        exam_date: effectiveExamDate,
         api_key: apiKey
       }, token || undefined);
       setImportanceData(res);
@@ -513,7 +529,7 @@ export const AIAgentView: React.FC<AIAgentViewProps> = ({
 
       {/* TAB 1: AI Study Agent & Schedule Planner */}
       {activeTab === 'agent' && (
-        <div className="todaygrid" style={{ gridTemplateColumns: 'minmax(0, 1.3fr) minmax(0, 1fr)' }}>
+        <div className="todaygrid">
           {/* Left Column: Interactive Chat Assistant */}
           <div className="stack">
             <section className="card" style={{ display: 'flex', flexDirection: 'column', height: '620px' }}>
@@ -533,7 +549,7 @@ export const AIAgentView: React.FC<AIAgentViewProps> = ({
                   <div>
                     <h2 style={{ fontSize: '16px' }}>StudyPilot Agent</h2>
                     <span style={{ fontSize: '12px', color: 'var(--muted)' }}>
-                      Adaptive planner for {plan.exam.name} ({examDays} days left)
+                      Adaptive planner for {effectiveExamName} ({examDays} days left)
                     </span>
                   </div>
                 </div>

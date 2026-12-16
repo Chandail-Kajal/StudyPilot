@@ -11,10 +11,16 @@ import os
 import json
 import re
 import time
+import base64
 import logging
+import contextvars
 from abc import ABC, abstractmethod
 from typing import Dict, Any, List, Optional, Callable
 import httpx
+
+request_ai_api_key: contextvars.ContextVar[Optional[str]] = contextvars.ContextVar(
+    "request_ai_api_key", default=None
+)
 
 logger = logging.getLogger("studypilot.ai_provider")
 logging.basicConfig(level=logging.INFO)
@@ -92,15 +98,30 @@ class BaseAIProvider(ABC):
 # =============================================================================
 
 class GeminiProvider(BaseAIProvider):
-    MODELS = ["gemini-2.0-flash", "gemini-1.5-flash", "gemini-1.5-pro"]
+    DEFAULT_MODELS = ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"]
+
+    @property
+    def MODELS(self) -> List[str]:
+        preferred = (os.environ.get("GEMINI_MODEL") or "").strip()
+        if preferred:
+            return [preferred] + [m for m in self.DEFAULT_MODELS if m != preferred]
+        return list(self.DEFAULT_MODELS)
 
     def __init__(self):
         super().__init__("Gemini")
 
     def _get_key(self, api_key: Optional[str] = None) -> Optional[str]:
-        if api_key and api_key.strip():
-            return api_key.strip()
-        return os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
+        for candidate in (
+            api_key,
+            request_ai_api_key.get(),
+            os.environ.get("GEMINI_API_KEY"),
+            os.environ.get("GOOGLE_API_KEY"),
+        ):
+            if candidate and str(candidate).strip():
+                key_val = str(candidate).strip()
+                if not key_val.startswith(("sk-", "gsk_")):
+                    return key_val
+        return None
 
     async def is_available(self, api_key: Optional[str] = None) -> bool:
         key = self._get_key(api_key)
@@ -128,7 +149,7 @@ class GeminiProvider(BaseAIProvider):
                 "generationConfig": {
                     "temperature": temperature,
                     "topP": 0.95,
-                    "maxOutputTokens": 8192,
+                    "maxOutputTokens": 16384,
                 }
             }
             if json_mode:
@@ -158,6 +179,64 @@ class GeminiProvider(BaseAIProvider):
                 continue
 
         raise RuntimeError(f"All Gemini models exhausted. Last error: {last_error}")
+
+    async def generate_with_file(
+        self,
+        prompt: str,
+        file_bytes: bytes,
+        mime_type: str,
+        system_instruction: str = "",
+        json_mode: bool = False,
+        temperature: float = 0.2,
+        api_key: Optional[str] = None
+    ) -> str:
+        """Calls Gemini multimodal endpoint with inline PDF or image bytes."""
+        key = self._get_key(api_key)
+        if not key:
+            raise ValueError("Gemini API key is not configured")
+
+        encoded = base64.b64encode(file_bytes).decode("ascii")
+        headers = {"Content-Type": "application/json"}
+        last_error = None
+
+        for model in self.MODELS:
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={key}"
+            body: Dict[str, Any] = {
+                "contents": [{
+                    "parts": [
+                        {"inlineData": {"mimeType": mime_type, "data": encoded}},
+                        {"text": prompt}
+                    ]
+                }],
+                "generationConfig": {
+                    "temperature": temperature,
+                    "topP": 0.95,
+                    "maxOutputTokens": 16384,
+                }
+            }
+            if json_mode:
+                body["generationConfig"]["responseMimeType"] = "application/json"
+            if system_instruction:
+                body["systemInstruction"] = {"parts": [{"text": system_instruction}]}
+
+            try:
+                async with httpx.AsyncClient(timeout=60.0) as client:
+                    res = await client.post(url, headers=headers, json=body)
+                    if res.status_code == 200:
+                        data = res.json()
+                        candidates = data.get("candidates", [])
+                        if candidates and "content" in candidates[0]:
+                            parts = candidates[0]["content"].get("parts", [])
+                            if parts:
+                                return parts[0].get("text", "")
+                    else:
+                        last_error = f"HTTP {res.status_code}: {res.text[:200]}"
+                        continue
+            except Exception as e:
+                last_error = str(e)
+                continue
+
+        raise RuntimeError(f"Gemini multimodal exhausted. Last error: {last_error}")
 
 
 # =============================================================================
@@ -400,6 +479,49 @@ class AIServiceManager:
                     parsed["_ai_provider"] = result["provider"]
                     return parsed
         return None
+
+    async def call_llm_with_file(
+        self,
+        prompt: str,
+        file_bytes: bytes,
+        mime_type: str,
+        system_instruction: str = "",
+        json_mode: bool = False,
+        temperature: float = 0.2,
+        user_key: Optional[str] = None
+    ) -> Dict[str, Any]:
+        """Executes multimodal document/image understanding using Gemini."""
+        t0 = time.time()
+        errors = []
+        if await self.gemini.is_available(user_key):
+            try:
+                res = await self.gemini.generate_with_file(
+                    prompt=prompt,
+                    file_bytes=file_bytes,
+                    mime_type=mime_type,
+                    system_instruction=system_instruction,
+                    json_mode=json_mode,
+                    temperature=temperature,
+                    api_key=user_key
+                )
+                if res and res.strip():
+                    self.request_counts["gemini"] += 1
+                    return {
+                        "success": True,
+                        "text": res.strip(),
+                        "provider": "Gemini",
+                        "latency_ms": int((time.time() - t0) * 1000)
+                    }
+            except Exception as e:
+                logger.warning(f"[AI Manager] Gemini multimodal attempt failed: {e}")
+                errors.append(f"Gemini: {e}")
+        return {
+            "success": False,
+            "text": "",
+            "provider": "None",
+            "errors": errors,
+            "latency_ms": int((time.time() - t0) * 1000)
+        }
 
 
 # Global Singleton Instance

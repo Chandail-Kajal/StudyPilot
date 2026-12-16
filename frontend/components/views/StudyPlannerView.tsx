@@ -50,6 +50,9 @@ export const StudyPlannerView: React.FC<StudyPlannerViewProps> = ({
 }) => {
   const [loading, setLoading] = useState(false);
   const [planData, setPlanData] = useState<PlanData | null>(null);
+  const [planSummary, setPlanSummary] = useState<any | null>(null);
+  const [autoRescheduledCount, setAutoRescheduledCount] = useState(0);
+  const [reschedulingMissed, setReschedulingMissed] = useState(false);
   const [selectedDateFilter, setSelectedDateFilter] = useState<'today' | 'upcoming' | 'all' | 'completed'>('all');
   const [subjectFilter, setSubjectFilter] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -127,11 +130,16 @@ export const StudyPlannerView: React.FC<StudyPlannerViewProps> = ({
 
   const todayStr = new Date().toISOString().split('T')[0];
 
-  const fetchPlan = async () => {
+  const fetchPlan = async (autoReschedule = true) => {
     if (!token || !activeExam) return;
     setLoading(true);
     try {
-      const res = await api.getStudyPlan(token, activeExam.id);
+      const res = await api.getStudyPlan(token, activeExam.id, autoReschedule);
+      setPlanSummary(res.plan_summary || null);
+      if (res.rescheduled_count && res.rescheduled_count > 0) {
+        setAutoRescheduledCount(res.rescheduled_count);
+        showToast(`Auto-rescheduled ${res.rescheduled_count} missed session(s) across your Study Planner & Timetable!`);
+      }
       if (res.plan) {
         setPlanData({
           plan_id: res.plan.id,
@@ -151,8 +159,25 @@ export const StudyPlannerView: React.FC<StudyPlannerViewProps> = ({
     }
   };
 
+  const handleRescheduleMissed = async () => {
+    if (!token || !activeExam) return;
+    setReschedulingMissed(true);
+    try {
+      const res = await api.rescheduleMissedTasks(token, activeExam.id);
+      showToast(res.message || 'Missed sessions rescheduled & timetable synced!');
+      if (res.rescheduled_count > 0) {
+        setAutoRescheduledCount(res.rescheduled_count);
+      }
+      await fetchPlan(false);
+    } catch (e: any) {
+      showToast(e.message || 'Failed to reschedule missed sessions');
+    } finally {
+      setReschedulingMissed(false);
+    }
+  };
+
   useEffect(() => {
-    fetchPlan();
+    fetchPlan(true);
   }, [token, activeExam]);
 
   const handleToggleTask = async (taskId: string) => {
@@ -189,7 +214,7 @@ export const StudyPlannerView: React.FC<StudyPlannerViewProps> = ({
       });
       showToast(res.message || 'Adaptive personalized timetable generated!');
       setShowAdaptiveModal(false);
-      fetchPlan();
+      fetchPlan(false);
     } catch (e: any) {
       showToast(e.message || 'Failed to generate timetable. Ensure syllabus topics exist.');
     } finally {
@@ -309,10 +334,11 @@ export const StudyPlannerView: React.FC<StudyPlannerViewProps> = ({
   }
 
   return (
-    <div style={{ maxWidth: '1240px', margin: '0 auto', padding: '8px 4px', display: 'flex', flexDirection: 'column', gap: '24px' }}>
+    <div style={{ maxWidth: '1240px', margin: '0 auto', padding: '4px 0', display: 'flex', flexDirection: 'column', gap: '22px' }}>
       
       {/* 1. Hero Header Banner with Dynamic Theme Palette */}
       <div
+        className="planner-hero-card"
         style={{
           background: activeTheme.heroBg,
           borderRadius: '20px',
@@ -439,11 +465,31 @@ export const StudyPlannerView: React.FC<StudyPlannerViewProps> = ({
             </button>
 
             <button
+              onClick={() => onNavigate('timetable')}
+              className="btn"
+              style={{
+                background: 'rgba(255, 255, 255, 0.08)',
+                border: '1px solid rgba(255, 255, 255, 0.15)',
+                color: '#FFFFFF',
+                fontSize: '13px',
+                padding: '10px 16px',
+                borderRadius: '10px',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px'
+              }}
+            >
+              <Icon name="clock" size={14} />
+              View Timetable
+            </button>
+
+            <button
               onClick={() => onNavigate('smart_recovery')}
               className="btn"
               style={{
                 background: 'rgba(255, 255, 255, 0.08)',
                 border: '1px solid rgba(255, 255, 255, 0.15)',
+                color: '#FFFFFF',
                 fontSize: '13px',
                 padding: '10px 16px',
                 borderRadius: '10px',
@@ -457,17 +503,18 @@ export const StudyPlannerView: React.FC<StudyPlannerViewProps> = ({
             </button>
 
             <button
-              onClick={fetchPlan}
+              onClick={() => fetchPlan(true)}
               disabled={loading}
               className="btn"
               style={{
                 background: 'rgba(255, 255, 255, 0.08)',
                 border: '1px solid rgba(255, 255, 255, 0.15)',
+                color: '#FFFFFF',
                 fontSize: '13px',
                 padding: '10px',
                 borderRadius: '10px'
               }}
-              title="Refresh Plan Data"
+              title="Refresh & Sync Missed Sessions"
             >
               <Icon name="refresh" size={15} className={loading ? 'animate-spin' : ''} />
             </button>
@@ -475,7 +522,7 @@ export const StudyPlannerView: React.FC<StudyPlannerViewProps> = ({
         </div>
       </div>
 
-      {/* Dynamic System Feature Notice */}
+      {/* Dynamic System Feature Notice + 2-Revision Daily Target */}
       <div
         style={{
           background: 'var(--surface)',
@@ -489,15 +536,40 @@ export const StudyPlannerView: React.FC<StudyPlannerViewProps> = ({
           gap: '10px'
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '13px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '13px', flex: '1 1 280px' }}>
           <span style={{ fontSize: '16px' }}>⚡</span>
           <span style={{ color: 'var(--ink)' }}>
-            <strong>Adaptive Spaced Repetition Active:</strong> Hard topics receive 1.5x time weighting. Milestone reviews are scheduled on Days +3 (R1) & +10 (R2) before final mocks.
+            {planSummary ? (
+              <>
+                <strong>Daily Target: {planSummary.topics_per_day_target} topic{planSummary.topics_per_day_target === 1 ? '' : 's'}/day</strong> ({planSummary.covered_syllabus_topics}/{planSummary.total_syllabus_topics} syllabus topics) • <strong>Min 2 Revisions before {planSummary.exam_date}:</strong> R1 ({planSummary.r1_completed}/{planSummary.r1_total}) &amp; R2 ({planSummary.r2_completed}/{planSummary.r2_total}).
+              </>
+            ) : (
+              <>
+                <strong>Adaptive Spaced Repetition Active:</strong> Hard topics receive 1.5x time weighting with minimum 2 pre-exam revisions (R1 &amp; R2).
+              </>
+            )}
           </span>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-          <span style={{ fontSize: '11px', color: 'var(--muted)' }}>Theme:</span>
-          <span style={{ fontSize: '11px', fontWeight: 700, color: activeTheme.accent, textTransform: 'capitalize' }}>{plannerTheme}</span>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+          {autoRescheduledCount > 0 && (
+            <span style={{ fontSize: '11px', fontWeight: 700, padding: '4px 10px', borderRadius: '999px', background: 'rgba(16, 185, 129, 0.14)', color: 'var(--good)' }}>
+              🔄 Auto-rescheduled {autoRescheduledCount} missed session(s)
+            </span>
+          )}
+          {tasks.some(t => t.status !== 'completed' && t.scheduled_date < todayStr) && (
+            <button
+              onClick={handleRescheduleMissed}
+              disabled={reschedulingMissed}
+              className="btn sm primary"
+              style={{ fontSize: '12px', padding: '6px 12px' }}
+            >
+              {reschedulingMissed ? 'Rescheduling...' : 'Reschedule Missed & Sync Timetable'}
+            </button>
+          )}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+            <span style={{ fontSize: '11px', color: 'var(--muted)' }}>Theme:</span>
+            <span style={{ fontSize: '11px', fontWeight: 700, color: activeTheme.accent, textTransform: 'capitalize' }}>{plannerTheme}</span>
+          </div>
         </div>
       </div>
 
@@ -759,15 +831,14 @@ export const StudyPlannerView: React.FC<StudyPlannerViewProps> = ({
             return (
               <div
                 key={date}
+                className="planner-date-card"
                 style={{
                   background: isToday
                     ? 'linear-gradient(135deg, rgba(56, 189, 248, 0.05) 0%, rgba(99, 102, 241, 0.04) 100%)'
                     : 'var(--surface)',
-                  borderRadius: '16px',
                   border: isToday
                     ? '1.5px solid rgba(56, 189, 248, 0.45)'
                     : '1px solid var(--line)',
-                  padding: '20px',
                   boxShadow: isToday
                     ? '0 8px 28px rgba(56, 189, 248, 0.12)'
                     : 'var(--shadow)'
@@ -825,121 +896,114 @@ export const StudyPlannerView: React.FC<StudyPlannerViewProps> = ({
                     return (
                       <div
                         key={task.id}
+                        className="planner-task-row"
                         style={{
                           background: isDone ? 'var(--surface2)' : 'var(--surface)',
-                          borderRadius: '12px',
-                          border: '1px solid var(--line)',
-                          padding: '14px 18px',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          flexWrap: 'wrap',
-                          gap: '14px',
-                          opacity: isDone ? 0.72 : 1,
-                          transition: 'all 0.2s ease'
+                          opacity: isDone ? 0.72 : 1
                         }}
                       >
-                        {/* Left: Checkbox + Topic Details */}
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '14px', flex: '1 1 320px', minWidth: 0 }}>
-                          {/* Custom Checkbox */}
-                          <button
-                            onClick={() => handleToggleTask(task.id)}
-                            disabled={isToggling}
-                            style={{
-                              width: '24px',
-                              height: '24px',
-                              borderRadius: '6px',
-                              border: isDone ? '2px solid #10B981' : '2px solid var(--line)',
-                              background: isDone ? '#10B981' : 'transparent',
-                              color: '#FFFFFF',
-                              display: 'grid',
-                              placeItems: 'center',
-                              cursor: 'pointer',
-                              flexShrink: 0,
-                              transition: 'all 0.15s ease'
-                            }}
-                            title={isDone ? 'Mark task as pending' : 'Mark task completed'}
-                          >
-                            {isDone && <Icon name="check" size={14} style={{ strokeWidth: 3 }} />}
-                          </button>
+                        {/* Left / Top Body: Checkbox aligned beside title + badges + duration */}
+                        <div className="planner-task-body">
+                          <div className="planner-task-header">
+                            <button
+                              onClick={() => handleToggleTask(task.id)}
+                              disabled={isToggling}
+                              style={{
+                                width: '24px',
+                                height: '24px',
+                                borderRadius: '6px',
+                                border: isDone ? '2px solid #10B981' : '2px solid var(--line)',
+                                background: isDone ? '#10B981' : 'transparent',
+                                color: '#FFFFFF',
+                                display: 'grid',
+                                placeItems: 'center',
+                                cursor: 'pointer',
+                                flexShrink: 0,
+                                transition: 'all 0.15s ease'
+                              }}
+                              title={isDone ? 'Mark task as pending' : 'Mark task completed'}
+                            >
+                              {isDone && <Icon name="check" size={14} style={{ strokeWidth: 3 }} />}
+                            </button>
 
-                          <div style={{ minWidth: 0 }}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '3px' }}>
-                              <span
-                                style={{
-                                  fontSize: '15px',
-                                  fontWeight: 700,
-                                  color: isDone ? 'var(--muted)' : 'var(--ink)',
-                                  textDecoration: isDone ? 'line-through' : 'none'
-                                }}
-                              >
-                                {task.topic_name}
-                              </span>
+                            <span
+                              style={{
+                                fontSize: '15px',
+                                fontWeight: 700,
+                                lineHeight: 1.3,
+                                color: isDone ? 'var(--muted)' : 'var(--ink)',
+                                textDecoration: isDone ? 'line-through' : 'none',
+                                wordBreak: 'break-word'
+                              }}
+                            >
+                              {task.topic_name}
+                            </span>
+                          </div>
 
-                              {/* Subject Badge */}
+                          <div className="planner-task-badges">
+                            {/* Subject Badge */}
+                            <span
+                              style={{
+                                fontSize: '11px',
+                                fontWeight: 700,
+                                padding: '3px 9px',
+                                borderRadius: '6px',
+                                background: subjStyle.bg,
+                                color: subjStyle.text,
+                                border: `1px solid ${subjStyle.border}`
+                              }}
+                            >
+                              {task.subject_name}
+                            </span>
+
+                            {/* Activity Badge */}
+                            <span
+                              style={{
+                                fontSize: '11px',
+                                fontWeight: 600,
+                                padding: '3px 9px',
+                                borderRadius: '6px',
+                                background: actBadge.bg,
+                                color: actBadge.color,
+                                border: `1px solid ${actBadge.border}`
+                              }}
+                            >
+                              {actBadge.label}
+                            </span>
+
+                            {/* Difficulty Badge */}
+                            {diffBadge && (
                               <span
                                 style={{
                                   fontSize: '11px',
                                   fontWeight: 700,
-                                  padding: '2px 8px',
+                                  padding: '3px 9px',
                                   borderRadius: '6px',
-                                  background: subjStyle.bg,
-                                  color: subjStyle.text,
-                                  border: `1px solid ${subjStyle.border}`
+                                  background: diffBadge.bg,
+                                  color: diffBadge.color,
+                                  border: `1px solid ${diffBadge.border}`
                                 }}
                               >
-                                {task.subject_name}
+                                {diffBadge.label}
                               </span>
+                            )}
+                          </div>
 
-                              {/* Activity Badge */}
-                              <span
-                                style={{
-                                  fontSize: '11px',
-                                  fontWeight: 600,
-                                  padding: '2px 8px',
-                                  borderRadius: '6px',
-                                  background: actBadge.bg,
-                                  color: actBadge.color,
-                                  border: `1px solid ${actBadge.border}`
-                                }}
-                              >
-                                {actBadge.label}
+                          <div className="planner-task-meta">
+                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                              <Icon name="clock" size={13} />
+                              {task.estimated_minutes || 45} mins
+                            </span>
+                            {task.completed_at && (
+                              <span style={{ color: '#10B981' }}>
+                                ✓ Completed {new Date(task.completed_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                               </span>
-
-                              {/* Difficulty Badge */}
-                              {diffBadge && (
-                                <span
-                                  style={{
-                                    fontSize: '11px',
-                                    fontWeight: 700,
-                                    padding: '2px 8px',
-                                    borderRadius: '6px',
-                                    background: diffBadge.bg,
-                                    color: diffBadge.color,
-                                    border: `1px solid ${diffBadge.border}`
-                                  }}
-                                >
-                                  {diffBadge.label}
-                                </span>
-                              )}
-                            </div>
-
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '12px', fontSize: '12px', color: 'var(--muted)' }}>
-                              <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                                <Icon name="clock" size={13} />
-                                {task.estimated_minutes || 45} mins
-                              </span>
-                              {task.completed_at && (
-                                <span style={{ color: '#10B981' }}>
-                                  ✓ Completed {new Date(task.completed_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                                </span>
-                              )}
-                            </div>
+                            )}
                           </div>
                         </div>
 
-                        {/* Right: Quick Action Buttons */}
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+                        {/* Right / Footer Quick Action Buttons */}
+                        <div className="planner-task-actions">
                           {onOpenTopicStudio && (
                             <button
                               onClick={() => onOpenTopicStudio(task.topic_id)}
@@ -1056,7 +1120,7 @@ export const StudyPlannerView: React.FC<StudyPlannerViewProps> = ({
               </div>
 
               {/* Pace & Buffer Days */}
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px' }}>
+              <div className="responsive-2col" style={{ gap: '14px' }}>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
                   <label style={{ fontSize: '12.5px', fontWeight: 700 }}>Learning Pace</label>
                   <select

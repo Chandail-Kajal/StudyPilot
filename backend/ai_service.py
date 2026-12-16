@@ -5,15 +5,18 @@ import secrets
 from datetime import datetime, timedelta
 from typing import List, Dict, Any, Optional
 import httpx
-from ai_provider import ai_manager, extract_clean_json
+from ai_provider import ai_manager, extract_clean_json, request_ai_api_key
 
 # Models to try for Gemini
-GEMINI_MODELS = ["gemini-2.0-flash", "gemini-1.5-flash", "gemini-1.5-pro"]
+GEMINI_MODELS = ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"]
 
 def get_api_key(provided_key: Optional[str] = None) -> Optional[str]:
-    """Retrieve Gemini or OpenAI API key from request, environment, or config."""
+    """Retrieve Gemini or OpenAI API key from request, header context, environment, or config."""
     if provided_key and provided_key.strip():
         return provided_key.strip()
+    hdr_key = request_ai_api_key.get()
+    if hdr_key and hdr_key.strip():
+        return hdr_key.strip()
     return (
         os.environ.get("GEMINI_API_KEY")
         or os.environ.get("GOOGLE_API_KEY")
@@ -1020,8 +1023,8 @@ Rules:
     
     if raw_llm:
         try:
-            parsed = json.loads(raw_llm)
-            if "tasks" in parsed and isinstance(parsed["tasks"], list) and len(parsed["tasks"]) > 0:
+            parsed = extract_clean_json(raw_llm)
+            if isinstance(parsed, dict) and "tasks" in parsed and isinstance(parsed["tasks"], list) and len(parsed["tasks"]) > 0:
                 # Add unique IDs
                 for t in parsed["tasks"]:
                     t["id"] = "sp_" + secrets.token_hex(4)
@@ -1177,8 +1180,8 @@ Format: Return a valid JSON object ONLY:
     raw_llm = await call_llm(llm_prompt, api_key, system_instruction="You are an expert academic curriculum analyst. Reply in valid JSON only.", json_mode=True)
     if raw_llm:
         try:
-            parsed = json.loads(raw_llm)
-            if "analyzed_subjects" in parsed and isinstance(parsed["analyzed_subjects"], list):
+            parsed = extract_clean_json(raw_llm)
+            if isinstance(parsed, dict) and "analyzed_subjects" in parsed and isinstance(parsed["analyzed_subjects"], list):
                 very_imp = []
                 imp = []
                 std = []
@@ -1339,8 +1342,8 @@ Ensure exactly 4 options per question, correct_answer is an integer (0, 1, 2, or
     raw_llm = await call_llm(llm_prompt, api_key, system_instruction="You are a master test paper examiner. Always reply with valid JSON only.", json_mode=True)
     if raw_llm:
         try:
-            parsed = json.loads(raw_llm)
-            if "questions" in parsed and len(parsed["questions"]) > 0:
+            parsed = extract_clean_json(raw_llm)
+            if isinstance(parsed, dict) and "questions" in parsed and len(parsed["questions"]) > 0:
                 returned_qs = parsed["questions"]
                 for i, q in enumerate(returned_qs):
                     if "id" not in q:
@@ -1948,16 +1951,8 @@ async def generate_interactive_topic_content(
 
     if llm_output:
         try:
-            # Clean markdown codeblocks if present
-            cleaned = llm_output.strip()
-            if cleaned.startswith("```json"):
-                cleaned = cleaned[7:]
-            if cleaned.startswith("```"):
-                cleaned = cleaned[3:]
-            if cleaned.endswith("```"):
-                cleaned = cleaned[:-3]
-            parsed = json.loads(cleaned.strip())
-            if "sections" in parsed and "interactive_elements" in parsed:
+            parsed = extract_clean_json(llm_output)
+            if isinstance(parsed, dict) and "sections" in parsed and "interactive_elements" in parsed:
                 parsed["source"] = "ai_generated"
                 parsed["education_level"] = education_level
                 # Guarantee all 13 sections exist
@@ -2530,16 +2525,9 @@ async def generate_topic_practice_questions(
     llm_output = await call_llm(prompt, api_key=api_key, system_instruction=system_instruction, json_mode=True)
     if llm_output:
         try:
-            cleaned = llm_output.strip()
-            if cleaned.startswith("```json"):
-                cleaned = cleaned[7:]
-            if cleaned.startswith("```"):
-                cleaned = cleaned[3:]
-            if cleaned.endswith("```"):
-                cleaned = cleaned[:-3]
-            parsed = json.loads(cleaned.strip())
-            if isinstance(parsed, dict) and "questions" in parsed:
-                parsed = parsed["questions"]
+            parsed = extract_clean_json(llm_output)
+            if isinstance(parsed, dict):
+                parsed = parsed.get("questions") or parsed.get("items") or parsed
             if isinstance(parsed, list) and len(parsed) > 0:
                 for idx, q in enumerate(parsed):
                     if "id" not in q:
@@ -3131,16 +3119,9 @@ async def generate_predicted_practice_paper_content(
     questions = []
     if llm_output:
         try:
-            cleaned = llm_output.strip()
-            if cleaned.startswith("```json"):
-                cleaned = cleaned[7:]
-            if cleaned.startswith("```"):
-                cleaned = cleaned[3:]
-            if cleaned.endswith("```"):
-                cleaned = cleaned[:-3]
-            parsed = json.loads(cleaned.strip())
-            if isinstance(parsed, dict) and "questions" in parsed:
-                parsed = parsed["questions"]
+            parsed = extract_clean_json(llm_output)
+            if isinstance(parsed, dict):
+                parsed = parsed.get("questions") or parsed.get("items") or parsed
             if isinstance(parsed, list) and len(parsed) > 0:
                 questions = parsed
         except Exception:

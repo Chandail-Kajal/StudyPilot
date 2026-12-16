@@ -124,7 +124,7 @@ export const AIClassesScheduleView: React.FC<AIClassesScheduleViewProps> = ({
       {/* Header */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '16px', marginBottom: '24px' }}>
         <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
             <span style={{ fontSize: '24px' }}>🎓</span>
             <h1 style={{ margin: 0, fontSize: '24px', fontWeight: 800 }}>AI Scheduled Interactive Classes</h1>
           </div>
@@ -133,7 +133,7 @@ export const AIClassesScheduleView: React.FC<AIClassesScheduleViewProps> = ({
           </p>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
           <button
             className="btn secondary"
             onClick={() => onNavigate('timetable')}
@@ -204,7 +204,7 @@ export const AIClassesScheduleView: React.FC<AIClassesScheduleViewProps> = ({
 
       {/* Filter Tabs & Search */}
       <div className="card" style={{ padding: '12px 18px', marginBottom: '20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
-        <div style={{ display: 'flex', gap: '6px', background: 'var(--surface2)', padding: '4px', borderRadius: '10px' }}>
+        <div style={{ display: 'flex', gap: '6px', background: 'var(--surface2)', padding: '4px', borderRadius: '10px', flexWrap: 'wrap' }}>
           <button
             className={`btn sm ${filterTab === 'today' ? 'primary' : 'secondary'}`}
             style={{ fontSize: '13px', padding: '6px 14px' }}
@@ -235,7 +235,7 @@ export const AIClassesScheduleView: React.FC<AIClassesScheduleViewProps> = ({
           </button>
         </div>
 
-        <div style={{ minWidth: '240px' }}>
+        <div style={{ flex: '1 1 220px', minWidth: 0, width: '100%' }}>
           <input
             type="text"
             placeholder="Search classes by topic, subject or unit..."
@@ -268,7 +268,7 @@ export const AIClassesScheduleView: React.FC<AIClassesScheduleViewProps> = ({
           <p style={{ fontSize: '13px', marginTop: '6px' }}>Switch tabs or clear your search query to see scheduled classes.</p>
         </div>
       ) : (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(360px, 1fr))', gap: '16px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 340px), 1fr))', gap: '16px' }}>
           {displayedClasses.map(c => {
             const isDone = c.status === 'completed';
             const isToday = c.scheduled_date === todayStr;

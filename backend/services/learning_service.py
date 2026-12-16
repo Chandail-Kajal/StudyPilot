@@ -2,7 +2,7 @@ from routers.common import *
 from schemas import *
 
 
-async def get_interactive_topic_studio(topic_id: str, user: dict = Depends(get_current_user)):
+async def get_interactive_topic_studio(topic_id: str, user: dict = Depends(get_current_user), regenerate: bool = False):
     conn = get_db()
     cursor = conn.cursor()
 
@@ -65,9 +65,12 @@ async def get_interactive_topic_studio(topic_id: str, user: dict = Depends(get_c
         except Exception:
             studio_content = None
 
+    active_key = resolve_api_key(None, user)
+    if studio_content and (regenerate or (studio_content.get("source") == "heuristic_fallback" and active_key)):
+        studio_content = None
+
     if not studio_content:
         # Generate new interactive learning content tailored to level
-        active_key = resolve_api_key(None, user)
         studio_content = await ai_service.generate_interactive_topic_content(
             topic_name=topic_dict["topic_name"],
             subject_name=topic_dict.get("subject_name", "General"),
@@ -82,6 +85,7 @@ async def get_interactive_topic_studio(topic_id: str, user: dict = Depends(get_c
         # Package full pedagogical elements for persistence
         pedagogical_pkg = {}
         for p_key in [
+            "source",
             "topic_introduction", "learning_objectives", "simple_explanation",
             "detailed_explanation", "how_it_works", "important_definitions", "step_by_step_examples",
             "real_world_applications", "important_formulas", "diagrams_and_visuals",
@@ -414,7 +418,8 @@ async def generate_topic_video_endpoint(topic_id: str, req: GenerateVideoRequest
         result = await video_generator.create_or_regenerate_video(
             topic_id=topic_id,
             user_id=user["id"],
-            engine=req.engine or "remotion"
+            engine=req.engine or "remotion",
+            api_key=resolve_api_key(None, user)
         )
         return {"success": True, "video": result}
     except Exception as e:
@@ -455,7 +460,8 @@ async def regenerate_topic_video_endpoint(topic_id: str, req: GenerateVideoReque
         result = await video_generator.create_or_regenerate_video(
             topic_id=topic_id,
             user_id=user["id"],
-            engine=req.engine or "remotion"
+            engine=req.engine or "remotion",
+            api_key=resolve_api_key(None, user)
         )
         return {"success": True, "message": "Video regenerated successfully", "video": result}
     except Exception as e:
@@ -636,7 +642,7 @@ def get_topic_lessons_endpoint(topic_id: str, user: dict):
         from services.lesson_decomposition_service import get_or_create_topic_lessons
     except ImportError:
         from backend.services.lesson_decomposition_service import get_or_create_topic_lessons
-    api_key = get_active_ai_key(user)
+    api_key = resolve_api_key(None, user)
     lessons = get_or_create_topic_lessons(topic_id, api_key=api_key)
     return {"topic_id": topic_id, "lessons": lessons, "total_lessons": len(lessons)}
 
@@ -646,7 +652,7 @@ def decompose_topic_lessons_endpoint(topic_id: str, user: dict):
         from services.lesson_decomposition_service import get_or_create_topic_lessons
     except ImportError:
         from backend.services.lesson_decomposition_service import get_or_create_topic_lessons
-    api_key = get_active_ai_key(user)
+    api_key = resolve_api_key(None, user)
     conn = get_db()
     cursor = conn.cursor()
     cursor.execute("DELETE FROM topic_lessons WHERE topic_id = ?", (topic_id,))

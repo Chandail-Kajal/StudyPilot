@@ -342,7 +342,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               <label className="f" style={{ marginBottom: '6px', fontSize: '13px', fontWeight: 600 }}>
                 Select Your Role / Goal
               </label>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}>
+              <div className="responsive-3col" style={{ gap: '8px' }}>
                 <button
                   type="button"
                   onClick={() => {

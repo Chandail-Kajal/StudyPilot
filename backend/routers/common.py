@@ -17,7 +17,7 @@ import syllabus_parser
 from seed_data import seed_database
 
 import video_generator
-from ai_provider import ai_manager
+from ai_provider import ai_manager, request_ai_api_key
 from services.auth_service import AuthService, InvalidSessionError
 from repositories.auth_repository import AuthRepository
 from shared.database import SessionLocal
@@ -88,11 +88,14 @@ def get_current_user(authorization: Optional[str] = Header(None)):
 
 
 def resolve_api_key(explicit_key: Optional[str] = None, user: Optional[dict] = None) -> Optional[str]:
-    """Resolves API key from explicit param, user profile in DB, or environment variables."""
+    """Resolves API key from explicit param, user profile in DB, request header, or environment variables."""
     if explicit_key and explicit_key.strip():
         return explicit_key.strip()
     if user and user.get("ai_api_key") and str(user.get("ai_api_key")).strip():
         return str(user.get("ai_api_key")).strip()
+    hdr_key = request_ai_api_key.get()
+    if hdr_key and hdr_key.strip():
+        return hdr_key.strip()
     return (
         os.environ.get("GEMINI_API_KEY")
         or os.environ.get("GOOGLE_API_KEY")

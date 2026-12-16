@@ -253,7 +253,7 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
       </div>
 
       {/* Main Grid: Left Topic Selector, Right Interactive Practice Drill */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(280px, 320px) 1fr', gap: '20px', alignItems: 'start' }}>
+      <div className="responsive-split-sidebar">
         {/* Left Topic Selector Accordion */}
         <div className="card" style={{ padding: '16px' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
