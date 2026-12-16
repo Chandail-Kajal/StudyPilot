@@ -44,6 +44,7 @@ async def parse_and_plan_syllabus(
             )
         else:
             raw_text = extract_unstructured_syllabus_text(content_bytes, ext)
+<<<<<<< HEAD
             mime_map = {
                 "pdf": "application/pdf",
                 "png": "image/png",
@@ -51,6 +52,12 @@ async def parse_and_plan_syllabus(
                 "jpeg": "image/jpeg",
                 "webp": "image/webp",
             }
+=======
+            if not raw_text.strip():
+                print("parse_and_plan_syllabus()#raw_text_is_empty")
+                print(raw_text)
+                raise HTTPException(status_code=400, detail="No readable syllabus text was found in the uploaded file.")
+>>>>>>> b0496c5d89aba169fe7a282750e18c0893bc3574
             rows, analysis_source = await syllabus_parser.analyze_unstructured_rows(
                 raw_text,
                 exam_name=exam_nm,

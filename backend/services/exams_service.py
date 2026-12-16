@@ -394,6 +394,7 @@ async def syllabus_upload_preview(
         if ext == "doc":
             raise HTTPException(status_code=400, detail="Legacy .doc files are not supported. Save the syllabus as .docx and upload it again.")
         raw_text = extract_unstructured_syllabus_text(content_bytes, ext)
+<<<<<<< HEAD
         mime_map = {
             "pdf": "application/pdf",
             "png": "image/png",
@@ -401,6 +402,12 @@ async def syllabus_upload_preview(
             "jpeg": "image/jpeg",
             "webp": "image/webp",
         }
+=======
+        if not raw_text.strip():
+            print("syllabus_upload_preview()#raw_text_is_empty")
+            print(raw_text)
+            raise HTTPException(status_code=400, detail="No readable syllabus text was found in the uploaded file.")
+>>>>>>> b0496c5d89aba169fe7a282750e18c0893bc3574
         preparsed_rows, analysis_source = await syllabus_parser.analyze_unstructured_rows(
             raw_text,
             exam_name=active_exam_name,
